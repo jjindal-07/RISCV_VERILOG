@@ -1,23 +1,17 @@
 // memory_chip.v — Unified Dual-Port Memory (16 KB)
 //
-// Models a real SRAM chip sitting outside the CPU on the board.
-// Both instruction fetch and data load/store share ONE physical array
-// (von Neumann architecture — same as microcontrollers, small SoCs).
+// CPU sends a READ-MODIFY-WRITE merged word on wdata_b.
+// The merged word has the new byte/halfword already spliced into
+// the correct bit position matching addr_b[1:0].
 //
-// Memory map (16 KB = 0x0000 to 0x3FFF):
-//   0x0000 – 0x0FFF   Program  (instructions, loaded by testbench)
-//   0x1000 – 0x1FFF   Data     (results, variables)
-//   0x2000 – 0x3FFF   Stack    (grows downward from sp = 0x4000)
+// So memory_chip must extract from wdata_b at the correct bit lane:
+//   SB offset 0 → wdata_b[7:0]    SB offset 1 → wdata_b[15:8]
+//   SB offset 2 → wdata_b[23:16]  SB offset 3 → wdata_b[31:24]
+//   SH offset 0 → wdata_b[15:0]   SH offset 2 → wdata_b[31:16]
+//   SW           → wdata_b[31:0]  (all 4 bytes)
 //
-// PORT A — Instruction fetch (read-only, combinational, always-on)
-//   CPU sends a byte address; chip returns the 32-bit word.
-//
-// PORT B — Data read / write
-//   Writes : synchronous on posedge clk. funct3_b selects width.
-//   Reads  : combinational, returns RAW 32-bit word.
-//            Sign/zero extension is done inside the CPU, not here.
-//            Real RAM chips always return raw bits; the CPU decides
-//            how to interpret them (LB vs LBU vs LH etc).
+// Read port: always returns word starting at addr_b (byte-addressed).
+// Target byte is always at rdata_b[7:0], target half at rdata_b[15:0].
 
 module memory_chip (
     input  wire        clk,
@@ -46,20 +40,53 @@ end
 assign data_a = { mem[addr_a+3], mem[addr_a+2],
                   mem[addr_a+1], mem[addr_a]   };
 
-// Port B — synchronous write (SB / SH / SW)
+// Port B — synchronous write
+// CPU sends a READ-MODIFY-WRITE merged word on wdata_b.
+// The new byte/halfword is spliced into the correct bit lane of wdata_b.
+// We write to the word-aligned address using the correct bit lanes.
+wire [31:0] addr_b_aligned = {addr_b[31:2], 2'b00};
+wire [1:0] boff = addr_b[1:0];
+
 always @(posedge clk) begin
     if (we_b) begin
         case (funct3_b)
-            3'b000: mem[addr_b]                                           <= wdata_b[7:0];
-            3'b001: {mem[addr_b+1], mem[addr_b]}                         <= wdata_b[15:0];
-            3'b010: {mem[addr_b+3], mem[addr_b+2],
-                     mem[addr_b+1], mem[addr_b]}                         <= wdata_b;
+            3'b000: begin // SB — write 1 byte, extracted from merged word's correct lane
+                case (boff)
+                    2'b00: mem[addr_b_aligned]   <= wdata_b[7:0];
+                    2'b01: mem[addr_b_aligned+1] <= wdata_b[15:8];
+                    2'b10: mem[addr_b_aligned+2] <= wdata_b[23:16];
+                    2'b11: mem[addr_b_aligned+3] <= wdata_b[31:24];
+                endcase
+            end
+            3'b001: begin // SH — write 2 bytes
+                case (boff)
+                    2'b00: begin
+                        mem[addr_b_aligned]   <= wdata_b[7:0];
+                        mem[addr_b_aligned+1] <= wdata_b[15:8];
+                    end
+                    2'b10: begin
+                        mem[addr_b_aligned+2] <= wdata_b[23:16];
+                        mem[addr_b_aligned+3] <= wdata_b[31:24];
+                    end
+                    default: begin // misaligned — do nothing
+                    end
+                endcase
+            end
+            3'b010: begin // SW — write 4 bytes
+                mem[addr_b_aligned]   <= wdata_b[7:0];
+                mem[addr_b_aligned+1] <= wdata_b[15:8];
+                mem[addr_b_aligned+2] <= wdata_b[23:16];
+                mem[addr_b_aligned+3] <= wdata_b[31:24];
+            end
         endcase
     end
 end
 
-// Port B — combinational read, always returns raw 32-bit word
-assign rdata_b = { mem[addr_b+3], mem[addr_b+2],
-                   mem[addr_b+1], mem[addr_b]   };
+// Port B — combinational read
+// Returns the WORD-ALIGNED word containing addr_b.
+// The CPU extracts the correct byte/halfword using addr_b[1:0] (byte_offset).
+// This matches the word-array testbench behavior exactly.
+assign rdata_b = { mem[addr_b_aligned+3], mem[addr_b_aligned+2],
+                   mem[addr_b_aligned+1], mem[addr_b_aligned]   };
 
 endmodule
