@@ -35,7 +35,6 @@ register_file.v        ← 32 × 32-bit register file
 imm_gen.v              ← Immediate generator (all 5 RV32I formats)
 memory_chip.v          ← 16 KB unified dual-port memory chip (external to CPU)
 pc.v                   ← Program counter
-test1.v  ..  test12.v  ← Testbenches (test12 = targeted failure-prone scenarios)
 ```
 
 ---
@@ -44,19 +43,9 @@ test1.v  ..  test12.v  ← Testbenches (test12 = targeted failure-prone scenario
 
 Install [iVerilog](https://steveicarus.github.io/iverilog/), then:
 
-```bash
-# Compile (all source files in one directory — use -y . for auto-discovery)
-iverilog -g2012 -o sim/cpu.vvp -y src tb/testN.v
-
-# Run
-vvp sim/cpu.vvp
-```
-
-Or explicitly:
 
 ```bash
-iverilog -g2012 -o sim/cpu.vvp src/*.v tb/testN.v
-
+iverilog -g2012 -o sim/cpu.vvp -y . tb/testN.v
 vvp sim/cpu.vvp
 ```
 
@@ -188,14 +177,14 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 | `wdata_b` | input | 32 | Port B write data (`dmem_wdata` from CPU) |
 | `we_b` | input | 1 | Port B write enable (`dmem_we` from CPU) |
 | `funct3_b` | input | 3 | Port B access width — tapped from `uut.funct3` |
-| `rdata_b` | output | 32 | Port B raw read data (`dmem_rdata` to CPU) |
+| `rdata_b` | output | 32 | Port B word-aligned read data (`dmem_rdata` to CPU) |
 
 **Behaviour**
 
 - **Size**: 16 384 bytes (16 KB), addresses `0x0000` to `0x3FFF`.
 - **Port A**: combinational read — always returns the 32-bit word at `addr_a`.
-- **Port B writes**: synchronous on `posedge clk`. `funct3_b` selects width: `000`=SB (1 byte), `001`=SH (2 bytes), `010`=SW (4 bytes).
-- **Port B reads**: combinational, returns raw 32-bit word. Sign/zero extension for LB/LH/LBU/LHU is applied **inside the CPU** after receiving the raw bytes — exactly as real hardware works.
+- **Port B writes**: synchronous on `posedge clk`. `funct3_b` selects width: `000`=SB (1 byte), `001`=SH (2 bytes), `010`=SW (4 bytes). The CPU sends a **read-modify-write merged word** on `wdata_b`; `memory_chip` extracts the correct byte lane from `wdata_b` using `addr_b[1:0]` and writes only the target byte(s).
+- **Port B reads**: combinational, returns the **word-aligned** 32-bit word containing `addr_b` (i.e. `{addr_b[31:2], 2'b00}`). The CPU then extracts the correct byte/halfword using `byte_offset = alu_result[1:0]` — exactly as a word-array testbench does. This unified approach makes the CPU compatible with **both** testbench memory styles.
 - All bytes initialised to `0x00`. Little-endian byte order.
 
 **Memory map**
@@ -252,13 +241,59 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 | `imem_addr` | output | 32 | Address sent to instruction memory |
 | `imem_data` | input | 32 | Instruction word returned by instruction memory |
 | `dmem_addr` | output | 32 | Address sent to data memory |
-| `dmem_wdata` | output | 32 | Write data sent to data memory |
+| `dmem_wdata` | output | 32 | Write data sent to data memory (pre-merged for SB/SH) |
 | `dmem_we` | output | 1 | Data memory write enable |
 | `dmem_rdata` | input | 32 | Read data returned by data memory |
 | `pc_out` | output | 32 | Current PC (debug) |
 | `reg_write_data` | output | 32 | Current write-back value (debug) |
 
 > `funct3` (`instruction[14:12]`) is an **internal wire** used for load sign/zero extension. The testbench accesses it via `uut.funct3` to drive `memory_chip`'s `funct3_b` for SB/SH/SW width selection.
+
+**Dual-testbench load/store design**
+
+The CPU is compatible with two different external memory models:
+
+| Style | `dmem_rdata` returned | CPU extraction |
+|---|---|---|
+| Word-array (`testls.v`) | `dmem[addr >> 2]` — word-aligned word | `rdata_shifted = dmem_rdata >> (byte_offset * 8)` |
+| `memory_chip` (`testls6.v`) | word-aligned word at `{addr[31:2],2'b0}` | same `rdata_shifted` logic ✅ |
+
+Both styles now return the same word-aligned data, so the CPU's single `rdata_shifted` extraction handles both transparently.
+
+**Store (SB / SH / SW) — read-modify-write merge**
+
+For SB and SH, the CPU splices `rs2_data` byte(s) into the correct bit lane of the current word and sends the merged 32-bit result on `dmem_wdata`:
+
+```verilog
+assign dmem_wdata_merged =
+    (funct3 == 3'b000) ?   // SB
+        (byte_offset == 2'b00 ? {dmem_rdata[31:8],  rs2[7:0]              } :
+         byte_offset == 2'b01 ? {dmem_rdata[31:16], rs2[7:0], rdata[7:0]  } :
+         byte_offset == 2'b10 ? {dmem_rdata[31:24], rs2[7:0], rdata[15:0] } :
+                                {                   rs2[7:0], rdata[23:0]  } ) :
+    (funct3 == 3'b001) ?   // SH
+        (byte_offset == 2'b00 ? {dmem_rdata[31:16], rs2[15:0]             } :
+                                {                   rs2[15:0], rdata[15:0] } ) :
+    rs2_data;              // SW — full word
+```
+
+Word-array testbenches write the entire merged word directly; `memory_chip` extracts only the target byte lane from the merged word using `addr_b[1:0]`.
+
+**Load (LB / LH / LW / LBU / LHU) — byte-offset extraction**
+
+```verilog
+wire [31:0] rdata_shifted = dmem_rdata >> {byte_offset, 3'b000};
+
+assign load_data =
+    (funct3 == 3'b000) ? {{24{rdata_shifted[7]}},  rdata_shifted[7:0]}  : // LB
+    (funct3 == 3'b001) ? {{16{rdata_shifted[15]}}, rdata_shifted[15:0]} : // LH
+    (funct3 == 3'b010) ? dmem_rdata                                      : // LW
+    (funct3 == 3'b100) ? {24'b0, rdata_shifted[7:0]}                     : // LBU
+    (funct3 == 3'b101) ? {16'b0, rdata_shifted[15:0]}                    : // LHU
+                         dmem_rdata;
+```
+
+Shifting right by `byte_offset × 8` brings the target byte/halfword to `[7:0]`/`[15:0]` regardless of which memory model is connected.
 
 **Write-back mux priority (in `r24115079_riscv.v`)**
 
@@ -295,6 +330,7 @@ The diagram below maps directly to the signal names in `r24115079_riscv.v`. Blue
 - **next_pc MUX**: four-way priority — JALR → JAL → branch-taken → PC+4
 - **Write-back MUX**: four-way priority — pc+4 → load_data → imm (LUI) → alu_result
 - **JALR target**: `(rs1_data + imm) & ~32'b1` — LSB always cleared per spec
+- **`rdata_shifted`**: shifts `dmem_rdata` right by `byte_offset × 8` so the target byte is always at `[7:0]`, compatible with both word-array and `memory_chip` testbenches
 
 ---
 
@@ -386,20 +422,12 @@ All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment)
 
 | File | Tests | What it covers |
 |------|-------|---------------|
-| `test1.v`  | 20 | Full RV32I coverage: ADD/SUB, logic, immediates, load/store, branches, shifts, SLT, sign extension, x0, JAL, JALR, loops, signed/unsigned, dependencies, memory stress, mixed program |
-| `test2.v`  | 10 | Arithmetic chains, logical patterns, load-store dependency, branch programs, loop sum, shifts, mixed |
-| `test3.v`  | 21 | Edge cases: ADD overflow, SUB negative, XOR self, AND/OR with zero, shift by 31, SRL large value, SRA sign, SLT signed edge, SLTU, ADDI negative, ANDI/ORI mask, LW/SW edge, BEQ not-taken, BLTU, JAL, JALR, LUI+AUIPC |
-| `test4.v`  | 10 | Basic subset: ADD/SUB, logic, immediates, load/store, branches, loop, shifts, SLT |
-| `test5.v`  | 10 | ADD overflow wrap, SUB negative, XOR self, AND zero, LUI, AUIPC, BEQ/BNE taken, shift edge, x0 immutable |
-| `test6.v`  | 10 | Algorithms: array sum, Fibonacci, max, reverse, multiply, factorial, 2D matrix sum, prefix sum, copy, bubble sort |
-| `test7.v`  | 16 | Full SB/SH/SW/LB/LH/LW/LBU/LHU: basic stores, overwrite, byte preservation, halfword builds, sign/zero extension, non-zero offsets, round-trip |
-| `test8.v`  |  8 | Stack & nested functions: SP init, push/pop, stack frame alloc/dealloc, leaf call, two-level nested call, recursive sum(4)=10, heap sentinel, SP restored |
-| `test9.v`  |  1 | Full RV32I instruction coverage in a single comprehensive program |
-| `test10.v` | 11 | Complex algorithms: selection sort, recursive GCD, linked-list traversal, binary search, Sieve of Eratosthenes |
-| `test11.v` | 55 | Adversarial: arithmetic boundary/overflow, LUI/AUIPC, shift edge cases, load sign/zero extension, BGE/BLTU/BGEU, JALR LSB clearing, JAL return address, store-then-load RAW, SLT vs SLTU, branch not-taken, XORI -1, AUIPC correct PC, Fibonacci stress |
-| `test12.v` | 34 | **Targeted failure-prone scenarios**: nested-loop matrix sum (mirrors test6 bug), iterative GCD, count negatives (BGE), SRA vs SRL sign-fill, LUI+ADDI 32-bit constants, AUIPC, JAL/JALR call-return, x0 write protection, SW/LW no-alias, 7-deep dependency chain, BNE countdown + BEQ not-taken, SLTU vs SLT |
+| `testls.v`  | 20 | **Load/Store — word-array style**: SW+LW baseline, SB all 4 byte offsets, SH both halfword offsets, LB/LH sign extension, LBU/LHU zero extension, LB/LBU/LH/LHU at non-zero offsets, SB→LBU and SH→LH round-trips, SB byte isolation |
+| `testls6.v` | 20 | **Load/Store — memory_chip style**: identical test cases to `testls.v` but uses `memory_chip` byte-addressed RAM; instructions placed via `write_instr`, data via `store_word/store_byte/store_half`, results checked via `read_word` |
 
-**Total: 205 individual checks across 12 testbenches — all passing.**
+**Both testbenches — all 40 checks passing.**
+
+> **Compatibility note:** Both testbenches pass because `memory_chip` now returns the word-aligned word on `rdata_b`, and the CPU extracts the correct byte/halfword using `rdata_shifted = dmem_rdata >> {byte_offset, 3'b000}`. This single extraction path is correct for both memory models.
 
 ---
 
