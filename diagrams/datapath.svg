@@ -1,0 +1,204 @@
+<svg width="860" height="960" viewBox="0 0 860 960" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12">
+  <defs>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#1a6ec2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#1a7a4a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#b85e00" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#7730b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#b82020" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- background -->
+  <rect width="860" height="960" fill="#f8f9fa" rx="8"/>
+
+  <!-- title -->
+  <text x="430" y="30" text-anchor="middle" font-size="15" font-weight="bold" fill="#1a1a1a">RV32I Single-Cycle Datapath</text>
+  <text x="430" y="48" text-anchor="middle" font-size="10" fill="#555">r24115079_riscv.v  --  single-cycle, von Neumann, 16 KB unified memory_chip</text>
+
+  <!-- ═══ ROW 1: PC and Instruction Memory ═══ -->
+
+  <rect x="40" y="70" width="80" height="40" rx="6" fill="#dbeafe" stroke="#1a6ec2" stroke-width="1.5"/>
+  <text x="80" y="86" text-anchor="middle" font-weight="bold" fill="#1a3a6e">PC</text>
+  <text x="80" y="101" text-anchor="middle" font-size="10" fill="#2255aa">pc.v</text>
+  <text x="80" y="63" text-anchor="middle" font-size="10" fill="#555">pc_plus4 = PC + 4</text>
+
+  <rect x="200" y="70" width="160" height="40" rx="6" fill="#dbeafe" stroke="#1a6ec2" stroke-width="1.5"/>
+  <text x="280" y="86" text-anchor="middle" font-weight="bold" fill="#1a3a6e">Instruction Memory</text>
+  <text x="280" y="101" text-anchor="middle" font-size="10" fill="#2255aa">memory_chip Port A  (combinational)</text>
+
+  <line x1="120" y1="90" x2="198" y2="90" stroke="#1a6ec2" stroke-width="1.5" marker-end="url(#arr-b)"/>
+  <text x="159" y="83" text-anchor="middle" font-size="10" fill="#1a6ec2">imem_addr</text>
+
+  <!-- ═══ ROW 2: Decode + imm_gen + Control Unit ═══ -->
+
+  <rect x="460" y="70" width="150" height="40" rx="6" fill="#d1fae5" stroke="#1a7a4a" stroke-width="1.5"/>
+  <text x="535" y="86" text-anchor="middle" font-weight="bold" fill="#1a4a30">Decode</text>
+  <text x="535" y="101" text-anchor="middle" font-size="10" fill="#1a7a4a">rs1  rs2  rd  funct3  funct7</text>
+
+  <rect x="460" y="130" width="150" height="40" rx="6" fill="#d1fae5" stroke="#1a7a4a" stroke-width="1.5"/>
+  <text x="535" y="146" text-anchor="middle" font-weight="bold" fill="#1a4a30">imm_gen</text>
+  <text x="535" y="161" text-anchor="middle" font-size="10" fill="#1a7a4a">sign-extended imm  (I S B U J)</text>
+
+  <rect x="460" y="190" width="150" height="65" rx="6" fill="#d1fae5" stroke="#1a7a4a" stroke-width="1.5"/>
+  <text x="535" y="208" text-anchor="middle" font-weight="bold" fill="#1a4a30">Control Unit</text>
+  <text x="535" y="222" text-anchor="middle" font-size="10" fill="#1a7a4a">reg_write  mem_write  mem_read</text>
+  <text x="535" y="236" text-anchor="middle" font-size="10" fill="#1a7a4a">alu_src  alu_src_pc  alu_control</text>
+  <text x="535" y="250" text-anchor="middle" font-size="10" fill="#1a7a4a">branch  jump  jalr  branch_type</text>
+
+  <!-- imem_data fan-out to decode/imm_gen/control -->
+  <line x1="360" y1="90" x2="458" y2="90" stroke="#1a7a4a" stroke-width="1.5" marker-end="url(#arr-g)"/>
+  <text x="409" y="83" text-anchor="middle" font-size="10" fill="#1a7a4a">imem_data</text>
+  <line x1="430" y1="90" x2="430" y2="222" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2"/>
+  <line x1="430" y1="150" x2="458" y2="150" stroke="#1a7a4a" stroke-width="1.5" marker-end="url(#arr-g)"/>
+  <line x1="430" y1="222" x2="458" y2="222" stroke="#1a7a4a" stroke-width="1.5" marker-end="url(#arr-g)"/>
+  <circle cx="430" cy="150" r="3" fill="#1a7a4a"/>
+  <circle cx="430" cy="222" r="3" fill="#1a7a4a"/>
+
+  <!-- ═══ ROW 3: Register File ═══ -->
+
+  <rect x="40" y="305" width="190" height="60" rx="6" fill="#ede9fe" stroke="#7730b8" stroke-width="1.5"/>
+  <text x="135" y="324" text-anchor="middle" font-weight="bold" fill="#4a1a80">Register File</text>
+  <text x="135" y="339" text-anchor="middle" font-size="10" fill="#7730b8">register_file.v  --  32 x 32-bit</text>
+  <text x="135" y="354" text-anchor="middle" font-size="10" fill="#7730b8">x0=0  x2(sp)=0x4000  no reset pin</text>
+
+  <!-- Decode -> RegFile (rs1,rs2,rd) -->
+  <path d="M535 110 L535 280 L135 280 L135 303" fill="none" stroke="#7730b8" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#arr-p)"/>
+  <text x="340" y="274" text-anchor="middle" font-size="10" fill="#7730b8">rs1, rs2, rd</text>
+
+  <!-- ═══ ROW 4: ALU input muxes ═══ -->
+
+  <rect x="40" y="415" width="155" height="50" rx="6" fill="#fef3c7" stroke="#b85e00" stroke-width="1.5"/>
+  <text x="118" y="434" text-anchor="middle" font-weight="bold" fill="#6a3500">ALU input A mux</text>
+  <text x="118" y="449" text-anchor="middle" font-size="10" fill="#b85e00">alu_src_pc ? PC : rs1_data</text>
+
+  <rect x="225" y="415" width="155" height="50" rx="6" fill="#fef3c7" stroke="#b85e00" stroke-width="1.5"/>
+  <text x="303" y="434" text-anchor="middle" font-weight="bold" fill="#6a3500">ALU input B mux</text>
+  <text x="303" y="449" text-anchor="middle" font-size="10" fill="#b85e00">alu_src ? imm : rs2_data</text>
+
+  <!-- RegFile rs1_data -> MUX A -->
+  <line x1="100" y1="365" x2="100" y2="413" stroke="#7730b8" stroke-width="1.5" marker-end="url(#arr-p)"/>
+  <text x="78" y="392" text-anchor="middle" font-size="10" fill="#7730b8">rs1</text>
+
+  <!-- RegFile rs2_data -> MUX B -->
+  <path d="M170 345 L303 345 L303 413" fill="none" stroke="#7730b8" stroke-width="1.5" marker-end="url(#arr-p)"/>
+  <text x="245" y="339" text-anchor="middle" font-size="10" fill="#7730b8">rs2</text>
+
+  <!-- PC -> MUX A dashed (AUIPC) -->
+  <path d="M58 70 L58 440 L38 440" fill="none" stroke="#1a6ec2" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-b)"/>
+  <text x="49" y="265" text-anchor="middle" font-size="9" fill="#1a6ec2" transform="rotate(-90,49,265)">PC (AUIPC)</text>
+
+  <!-- imm -> MUX B dashed -->
+  <path d="M610 150 L655 150 L655 440 L382 440" fill="none" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-g)"/>
+  <text x="667" y="305" text-anchor="start" font-size="10" fill="#1a7a4a" transform="rotate(90,667,305)">imm  (branch / JAL / LUI)</text>
+
+  <!-- ═══ ROW 5: ALU ═══ -->
+
+  <rect x="105" y="515" width="175" height="55" rx="6" fill="#fff7ed" stroke="#b85e00" stroke-width="2"/>
+  <text x="192" y="538" text-anchor="middle" font-weight="bold" font-size="14" fill="#6a3500">ALU</text>
+  <text x="192" y="553" text-anchor="middle" font-size="10" fill="#b85e00">alu.v  --  10 operations</text>
+  <text x="192" y="565" text-anchor="middle" font-size="10" fill="#b85e00">alu_result  |  zero  |  lt</text>
+
+  <!-- MUX A -> ALU -->
+  <line x1="118" y1="465" x2="155" y2="513" stroke="#b85e00" stroke-width="1.5" marker-end="url(#arr-o)"/>
+  <!-- MUX B -> ALU -->
+  <line x1="303" y1="465" x2="262" y2="513" stroke="#b85e00" stroke-width="1.5" marker-end="url(#arr-o)"/>
+
+  <!-- alu_control dashed from control -->
+  <path d="M610 222 L705 222 L705 542 L282 542" fill="none" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-g)"/>
+  <text x="717" y="390" text-anchor="start" font-size="10" fill="#1a7a4a" transform="rotate(90,717,390)">alu_control[3:0]</text>
+
+  <!-- ═══ ROW 5 RIGHT: Data Memory ═══ -->
+
+  <rect x="455" y="505" width="195" height="75" rx="6" fill="#fee2e2" stroke="#b82020" stroke-width="1.5"/>
+  <text x="552" y="524" text-anchor="middle" font-weight="bold" fill="#6a1a1a">Data Memory</text>
+  <text x="552" y="539" text-anchor="middle" font-size="10" fill="#b82020">memory_chip Port B</text>
+  <text x="552" y="553" text-anchor="middle" font-size="10" fill="#b82020">SB / SH / SW  (sync write)</text>
+  <text x="552" y="567" text-anchor="middle" font-size="10" fill="#b82020">LB / LH / LW / LBU / LHU</text>
+  <text x="552" y="579" text-anchor="middle" font-size="9" fill="#b82020">funct3_b selects width  0x1000-0x3FFF</text>
+
+  <!-- alu_result -> dmem_addr -->
+  <line x1="280" y1="542" x2="453" y2="535" stroke="#b82020" stroke-width="1.5" marker-end="url(#arr-r)"/>
+  <text x="366" y="528" text-anchor="middle" font-size="10" fill="#b82020">dmem_addr</text>
+
+  <!-- rs2_data -> dmem_wdata -->
+  <path d="M200 355 L395 355 L395 558 L453 558" fill="none" stroke="#b82020" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-r)"/>
+  <text x="407" y="465" text-anchor="start" font-size="10" fill="#b82020" transform="rotate(90,407,465)">dmem_wdata</text>
+
+  <!-- mem_write dashed -->
+  <path d="M610 242 L730 242 L730 522 L652 522" fill="none" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-g)"/>
+  <text x="742" y="390" text-anchor="start" font-size="10" fill="#1a7a4a" transform="rotate(90,742,390)">mem_write</text>
+
+  <!-- ═══ JALR Target annotation ═══ -->
+
+  <rect x="105" y="630" width="175" height="35" rx="5" fill="#eff6ff" stroke="#1a6ec2" stroke-width="1"/>
+  <text x="192" y="645" text-anchor="middle" font-size="10" fill="#1a3a6e" font-weight="bold">JALR = (rs1 + imm) &amp; ~1</text>
+  <text x="192" y="659" text-anchor="middle" font-size="9" fill="#555">LSB always cleared per spec</text>
+  <line x1="192" y1="570" x2="192" y2="628" stroke="#1a6ec2" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-b)"/>
+
+  <!-- ═══ ROW 6: Write-Back Mux ═══ -->
+
+  <rect x="95" y="725" width="460" height="75" rx="6" fill="#fdf4ff" stroke="#7730b8" stroke-width="2"/>
+  <text x="325" y="746" text-anchor="middle" font-weight="bold" font-size="13" fill="#4a1a80">Write-Back Mux  -- reg_write_data --  rd</text>
+  <text x="113" y="766" font-size="11" fill="#555">1. jalr | jump  --  pc_plus4</text>
+  <text x="113" y="783" font-size="11" fill="#555">2. mem_read  --  load_data (sign/zero ext)</text>
+  <text x="360" y="766" font-size="11" fill="#555">3. lui  --  imm</text>
+  <text x="360" y="783" font-size="11" fill="#555">4. default  --  alu_result</text>
+
+  <!-- alu_result -> WB mux -->
+  <line x1="192" y1="570" x2="192" y2="723" stroke="#7730b8" stroke-width="1.5" marker-end="url(#arr-p)"/>
+  <text x="172" y="665" text-anchor="middle" font-size="10" fill="#7730b8" transform="rotate(-90,172,665)">alu_result</text>
+
+  <!-- dmem rdata -> WB mux -->
+  <line x1="552" y1="580" x2="430" y2="723" stroke="#7730b8" stroke-width="1.5" marker-end="url(#arr-p)"/>
+  <text x="520" y="665" text-anchor="middle" font-size="10" fill="#7730b8">load_data</text>
+
+  <!-- pc_plus4 long dashed to WB mux -->
+  <path d="M80 70 L810 70 L810 762 L557 762" fill="none" stroke="#7730b8" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#arr-p)"/>
+  <text x="820" y="430" text-anchor="start" font-size="10" fill="#7730b8" transform="rotate(90,820,430)">pc_plus4  (JAL / JALR)</text>
+
+  <!-- imm -> WB mux (LUI) dashed -->
+  <path d="M655 150 L675 150 L675 762 L557 762" fill="none" stroke="#7730b8" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#arr-p)"/>
+
+  <!-- reg_write dashed -->
+  <path d="M610 200 L760 200 L760 762 L557 762" fill="none" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-g)"/>
+  <text x="772" y="480" text-anchor="start" font-size="10" fill="#1a7a4a" transform="rotate(90,772,480)">reg_write</text>
+
+  <!-- ═══ ROW 7: Next-PC Mux ═══ -->
+
+  <rect x="95" y="858" width="460" height="75" rx="6" fill="#eff6ff" stroke="#1a6ec2" stroke-width="2"/>
+  <text x="325" y="879" text-anchor="middle" font-weight="bold" font-size="13" fill="#1a3a6e">Next-PC Mux  -- next_pc  --  PC register</text>
+  <text x="113" y="899" font-size="11" fill="#555">1. JALR    --  (rs1_data + imm) &amp; ~1</text>
+  <text x="113" y="916" font-size="11" fill="#555">2. JAL     --  PC + imm</text>
+  <text x="360" y="899" font-size="11" fill="#555">3. branch taken  --  PC + imm</text>
+  <text x="360" y="916" font-size="11" fill="#555">4. default       --  PC + 4</text>
+
+  <!-- JALR target -> next-PC mux -->
+  <path d="M192 665 L192 840 L215 840 L215 856" fill="none" stroke="#1a6ec2" stroke-width="1.5" marker-end="url(#arr-b)"/>
+  <text x="174" y="762" text-anchor="middle" font-size="10" fill="#1a6ec2" transform="rotate(-90,174,762)">jalr_target</text>
+
+  <!-- branch_taken -> next-PC mux -->
+  <path d="M552 580 L552 835 L310 835 L310 856" fill="none" stroke="#1a6ec2" stroke-width="1.5" marker-end="url(#arr-b)"/>
+  <text x="564" y="718" text-anchor="start" font-size="10" fill="#1a6ec2" transform="rotate(90,564,718)">branch_taken</text>
+
+  <!-- branch_type dashed -->
+  <path d="M610 252 L695 252 L695 835 L350 835" fill="none" stroke="#1a7a4a" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arr-g)"/>
+  <text x="707" y="548" text-anchor="start" font-size="10" fill="#1a7a4a" transform="rotate(90,707,548)">branch_type[2:0]</text>
+
+  <!-- PC+imm / PC+4 long dashed to next-PC mux -->
+  <path d="M810 70 L832 70 L832 895 L557 895" fill="none" stroke="#1a6ec2" stroke-width="1" stroke-dasharray="4 2" marker-end="url(#arr-b)"/>
+  <text x="844" y="490" text-anchor="start" font-size="10" fill="#1a6ec2" transform="rotate(90,844,490)">PC + imm  /  PC + 4</text>
+
+  <!-- Feedback: next_pc -> PC -->
+  <path d="M325 933 L325 950 L20 950 L20 90 L38 90" fill="none" stroke="#1a6ec2" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#arr-b)"/>
+  <text x="14" y="520" text-anchor="middle" font-size="11" fill="#1a6ec2" font-weight="bold" transform="rotate(-90,14,520)">next_pc  --  PC  (posedge clk)</text>
+
+</svg>
