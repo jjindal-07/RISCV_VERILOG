@@ -22,6 +22,7 @@ A complete single-cycle RISC-V processor implementing the full **RV32I Base Inte
 6. [Register Table](#register-table)
 7. [Test Suite](#test-suite)
 8. [Writing Your Own Testbench](#writing-your-own-testbench)
+9. [Encoder / Assembler](#encoder--assembler)
 
 ---
 
@@ -35,6 +36,9 @@ register_file.v        ← 32 × 32-bit register file
 imm_gen.v              ← Immediate generator (all 5 RV32I formats)
 memory_chip.v          ← 16 KB unified dual-port memory chip (external to CPU)
 pc.v                   ← Program counter
+Encoder/
+├── rv32i_assembler.py ← RV32I two-pass assembler (Python)
+└── example.asm        ← Example assembly program
 ```
 
 ---
@@ -675,5 +679,107 @@ endmodule
 ```
 
 The clock `initial` block, the main sequence block, and the timeout block all run in parallel. The timeout fires unconditionally after 100 µs as a safety net.
+
+---
+
+---
+
+## Encoder / Assembler
+
+The `Encoder/` folder contains a Python-based **RV32I two-pass assembler** that reads a `.asm` file and outputs encoded machine code.
+
+### Files
+
+| File | Description |
+|------|-------------|
+| `rv32i_assembler.py` | Full RV32I assembler — encodes all 37 instructions |
+| `example.asm` | Example assembly program (sum 1+2+3+4+5) |
+
+### Usage
+
+```bash
+# Default output — address : hex // comment
+python rv32i_assembler.py program.asm
+
+# Verilog imem[] format (paste directly into testbench)
+python rv32i_assembler.py program.asm --verilog
+
+# Binary bit-field format (for debugging)
+python rv32i_assembler.py program.asm --binary
+
+# Bare hex only (one 8-digit value per line)
+python rv32i_assembler.py program.asm --hex-only
+
+# Save output to file
+python rv32i_assembler.py program.asm -o output.hex
+```
+
+### Supported Instructions
+
+All 37 RV32I instructions plus common pseudo-instructions:
+
+| Type | Instructions |
+|------|-------------|
+| R | `ADD` `SUB` `AND` `OR` `XOR` `SLL` `SRL` `SRA` `SLT` `SLTU` |
+| I | `ADDI` `ANDI` `ORI` `XORI` `SLTI` `SLTIU` `SLLI` `SRLI` `SRAI` `LW` `LH` `LB` `LHU` `LBU` `JALR` |
+| S | `SW` `SH` `SB` |
+| B | `BEQ` `BNE` `BLT` `BGE` `BLTU` `BGEU` |
+| U | `LUI` `AUIPC` |
+| J | `JAL` |
+| Pseudo | `NOP` `MV` `LI` `RET` `J` `CALL` `BEQZ` `BNEZ` `SEQZ` `SNEZ` `NOT` `NEG` `HALT` |
+
+### Directives Supported
+
+| Directive | Description |
+|-----------|-------------|
+| `.equ NAME, VALUE` | Define a constant |
+| `.text` / `.code` | Switch to instruction section (default) |
+| `.data` | Switch to data section |
+| `.main` / `.globl` | Ignored (entry-point marker) |
+| `.org ADDR` | Set current address |
+| `.align N` | Align to 2^N bytes |
+| `.word VAL, ...` | Emit 32-bit word(s) |
+| `.half VAL, ...` | Emit 16-bit halfword(s) |
+| `.byte VAL, ...` | Emit 8-bit byte(s) |
+| `.space N` | Emit N zero bytes |
+| `.ascii "..."` | Emit ASCII string (no null) |
+| `.asciiz "..."` | Emit null-terminated ASCII string |
+
+### Example
+
+```asm
+.equ LIMIT, 6
+
+    addi  x1, x0, 0       # sum = 0
+    addi  x2, x0, 1       # i = 1
+    addi  x3, x0, LIMIT   # limit = 6
+loop:
+    add   x1, x1, x2      # sum += i
+    addi  x2, x2, 1       # i++
+    blt   x2, x3, loop    # if i < limit goto loop
+    sw    x1, 0(x0)        # store result
+halt:
+    j     halt
+```
+
+Output (`--verilog`):
+```verilog
+imem[  0] = 32'h00000093;  // addi  x1, x0, 0
+imem[  1] = 32'h00100113;  // addi  x2, x0, 1
+imem[  2] = 32'h00600193;  // addi  x3, x0, 6
+imem[  3] = 32'h002080B3;  // add   x1, x1, x2
+imem[  4] = 32'h00110113;  // addi  x2, x2, 1
+imem[  5] = 32'hFE314CE3;  // blt   x2, x3, loop
+imem[  6] = 32'h00102023;  // sw    x1, 0(x0)
+imem[  7] = 32'h0000006F;  // j     halt
+```
+
+### Register Names
+
+Both ABI names (`a0`, `sp`, `ra`, `t0` ...) and numeric names (`x0`–`x31`) are accepted everywhere.
+
+### Number Formats
+
+Immediates accept decimal (`42`), hex (`0x2A`), and binary (`0b101010`).
 
 ---
