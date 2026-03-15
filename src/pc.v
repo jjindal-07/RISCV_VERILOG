@@ -1,5 +1,3 @@
-// pc.v  —  Program Counter
-// No changes needed. Resets to 0 on rst, advances to next_pc on posedge clk.
 
 module pc(
     input             clk,

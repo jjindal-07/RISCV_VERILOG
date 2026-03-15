@@ -1,8 +1,3 @@
-// alu.v  —  Arithmetic Logic Unit
-// No functional changes needed. All 10 RV32I ALU operations are correct.
-// Note: zero and lt outputs are kept for potential future use but are not
-//       consumed by r24115079_riscv.v (branch logic uses register values directly).
-
 module alu(
     input      [31:0] a,
     input      [31:0] b,

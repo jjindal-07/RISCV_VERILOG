@@ -1,19 +1,4 @@
-//==============================================================================
-// RISC-V Processor Testbench
-// Tests: Stack pointer (sp / x2) + nested function calls
-//
-// Memory layout (matches data_memory.v + register_file.v):
-//   data_memory: 8 KB  (mem[0:8191])
-//   0x0000 – 0x0FFF  heap / result area  (grows up)
-//   0x1000 – 0x1FFF  stack               (grows down)
-//   sp initialised to 0x2000 in register_file.v
-//
-// Register ABI used:
-//   x1  = ra   return address
-//   x2  = sp   stack pointer
-//   x8  = s0   callee-saved (used as frame variable)
-//   x10 = a0   argument / return value
-//==============================================================================
+
 `timescale 1ns/1ps
 
 module riscv_testbench;

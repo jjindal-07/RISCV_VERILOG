@@ -1,7 +1,4 @@
-//==============================================================================
-// Complete RISC-V Single-Cycle Processor Testbench
-// Tests: 10 different instruction types and scenarios
-//==============================================================================
+
 `timescale 1ns/1ps
 
 module riscv_testbench;
@@ -109,7 +106,6 @@ module riscv_testbench;
 
     // -----------------------------------------------------------------------
     // Memory chip — unified RAM (imem Port A, dmem Port B)
-    // funct3 tapped from processor internals for SB/SH/SW width selection
     // -----------------------------------------------------------------------
     memory_chip mem_chip (
         .clk      (clk),
@@ -133,7 +129,6 @@ module riscv_testbench;
     // -----------------------------------------------------------------------
     task init_memory;
         begin
-            // Fill program area (0x0000-0x0FFF) with NOPs
             for (i = 0; i < 4096; i = i + 4)
                 store_word(i, 32'h00000013);
         end

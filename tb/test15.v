@@ -1,75 +1,8 @@
-//==============================================================================
-// Load / Store Testbench — test6.v style
-// Uses memory_chip (unified byte-addressable RAM, dual-port)
-// Tests: SB, SH, SW, LB, LH, LW, LBU, LHU
-//==============================================================================
+
+
 `timescale 1ns/1ps
 
 module riscv_testbench;
-
-    // -----------------------------------------------------------------------
-    // Memory helpers — direct byte access into mem_chip.mem[]
-    // -----------------------------------------------------------------------
-    function [31:0] read_word;
-        input integer addr;
-        begin
-            read_word = { mem_chip.mem[addr+3], mem_chip.mem[addr+2],
-                          mem_chip.mem[addr+1], mem_chip.mem[addr] };
-        end
-    endfunction
-
-    function [15:0] read_half;
-        input integer addr;
-        begin
-            read_half = { mem_chip.mem[addr+1], mem_chip.mem[addr] };
-        end
-    endfunction
-
-    function [7:0] read_byte;
-        input integer addr;
-        begin
-            read_byte = mem_chip.mem[addr];
-        end
-    endfunction
-
-    task store_word;
-        input integer addr;
-        input [31:0] value;
-        begin
-            mem_chip.mem[addr]   = value[7:0];
-            mem_chip.mem[addr+1] = value[15:8];
-            mem_chip.mem[addr+2] = value[23:16];
-            mem_chip.mem[addr+3] = value[31:24];
-        end
-    endtask
-
-    task store_half;
-        input integer addr;
-        input [15:0] value;
-        begin
-            mem_chip.mem[addr]   = value[7:0];
-            mem_chip.mem[addr+1] = value[15:8];
-        end
-    endtask
-
-    task store_byte;
-        input integer addr;
-        input [7:0] value;
-        begin
-            mem_chip.mem[addr] = value;
-        end
-    endtask
-
-    task write_instr;
-        input integer byte_addr;
-        input [31:0]  instr;
-        begin
-            mem_chip.mem[byte_addr]   = instr[7:0];
-            mem_chip.mem[byte_addr+1] = instr[15:8];
-            mem_chip.mem[byte_addr+2] = instr[23:16];
-            mem_chip.mem[byte_addr+3] = instr[31:24];
-        end
-    endtask
 
     // -----------------------------------------------------------------------
     // Signals
@@ -107,30 +40,33 @@ module riscv_testbench;
     );
 
     // -----------------------------------------------------------------------
-    // Memory chip — unified byte-addressable RAM
-    // funct3 tapped from processor internals for SB/SH/SW width
+    // Memory — word-addressed (test3.v style)
+    // CPU must pre-merge bytes for SB/SH before driving dmem_wdata
     // -----------------------------------------------------------------------
-    memory_chip mem_chip (
-        .clk      (clk),
-        .addr_a   (imem_addr),
-        .data_a   (imem_data),
-        .addr_b   (dmem_addr),
-        .wdata_b  (dmem_wdata),
-        .we_b     (dmem_we),
-        .funct3_b (uut.funct3),
-        .rdata_b  (dmem_rdata)
-    );
+    reg [31:0] imem [0:1023];
+    reg [31:0] dmem [0:1023];
 
+    assign imem_data  = imem[imem_addr[31:2]];
+    assign dmem_rdata = dmem[dmem_addr[31:2]];
+
+    always @(posedge clk)
+        if (dmem_we)
+            dmem[dmem_addr[31:2]] <= dmem_wdata;
+
+    // -----------------------------------------------------------------------
     // Clock
+    // -----------------------------------------------------------------------
     initial begin clk = 0; forever #5 clk = ~clk; end
 
     // -----------------------------------------------------------------------
-    // Infrastructure
+    // Helpers
     // -----------------------------------------------------------------------
     task init_memory;
         begin
-            for (i = 0; i < 4096; i = i + 4)
-                store_word(i, 32'h00000013); // NOP
+            for (i = 0; i < 1024; i = i + 1) begin
+                imem[i] = 32'h00000013; // NOP
+                dmem[i] = 32'h00000000;
+            end
         end
     endtask
 
@@ -144,433 +80,422 @@ module riscv_testbench;
         end
     endtask
 
-    // Data area base: 0x1000 (same convention as test6.v)
-    // Instructions at 0x0000
-
     //==========================================================================
-    // TEST 1 — SW + LW baseline
+    // TEST 1 — SW then LW (baseline)
     //==========================================================================
     task run_test_1;
     begin
         test_num++;
-        $display("\n[TEST %0d] SW + LW baseline", test_num);
+        $display("\n[TEST %0d] SW + LW (baseline word store/load)", test_num);
         init_memory();
 
-        // LUI x31, 1  → x31 = 0x1000 (data base)
-        // LUI x1, 0x12345 → x1 = 0x12345000
-        // ADDI x1, x1, 0x678 → x1 = 0x12345678
-        // SW x1, 0(x31)  → mem[0x1000] = 0x12345678
-        // LW x2, 0(x31)  → x2 = 0x12345678
-        // SW x2, 4(x31)  → mem[0x1004] = 0x12345678
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h123450B7); // LUI x1, 0x12345
-        write_instr(  8, 32'h67808093); // ADDI x1, x1, 0x678
-        write_instr( 12, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 16, 32'h000FA103); // LW x2, 0(x31)
-        write_instr( 20, 32'h002FA223); // SW x2, 4(x31)
-        write_instr( 24, 32'h0000006F); // halt
+        // x1 = 0xDEADBEEF
+        // SW x1, 0(x0)     → dmem[0] = 0xDEADBEEF
+        // LW x2, 0(x0)     → x2 = 0xDEADBEEF
+        // SW x2, 4(x0)     → dmem[1] = 0xDEADBEEF
+        imem[0] = 32'hDEA00093; // ADDI x1, x0, 0xDEA  (sign-extends to 0xFFFFFFEA — just a number)
+        // Use a simple known value instead: x1 = 0x12345678 via LUI+ADDI
+        // LUI x1, 0x12345  → x1 = 0x12345000
+        imem[0] = 32'h123450B7; // LUI x1, 0x12345
+        imem[1] = 32'h67808093; // ADDI x1, x1, 0x678  → x1 = 0x12345678
+        imem[2] = 32'h00102023; // SW x1, 0(x0)
+        imem[3] = 32'h00002103; // LW x2, 0(x0)
+        imem[4] = 32'h00202223; // SW x2, 4(x0)
+        imem[5] = 32'h0000006F; // halt
 
         reset_and_run(20);
 
-        if (read_word(32'h1000) == 32'h12345678 && read_word(32'h1004) == 32'h12345678) begin
+        if (dmem[0] == 32'h12345678 && dmem[1] == 32'h12345678) begin
             $display("PASSED SW+LW");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  [0x1004]=%h  (expect 12345678 12345678)",
-                     read_word(32'h1000), read_word(32'h1004));
+            $display("FAILED  dmem[0]=%h  dmem[1]=%h  (expect 12345678 12345678)",
+                     dmem[0], dmem[1]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 2 — SB byte 0 — only lowest byte of word changed
+    // TEST 2 — SB: store single byte, check only that byte changed
     //==========================================================================
     task run_test_2;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB byte offset 0", test_num);
+        $display("\n[TEST %0d] SB byte 0 — only lowest byte written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD); // pre-fill
+        // Pre-fill dmem[0] with a known pattern so we can see neighbours
+        dmem[0] = 32'hAABBCCDD;
 
         // x1 = 0x42
-        // SB x1, 0(x31)  → byte 0 of 0x1000 = 0x42
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h04200093); // ADDI x1, x0, 0x42
-        write_instr(  8, 32'h001F8023); // SB x1, 0(x31)
-        write_instr( 12, 32'h0000006F); // halt
+        // SB x1, 0(x0)  → byte 0 of dmem[0] becomes 0x42, rest stays
+        imem[0] = 32'h04200093; // ADDI x1, x0, 0x42
+        imem[1] = 32'h00100023; // SB x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0xAABBCC42
-        if (read_word(32'h1000) == 32'hAABBCC42) begin
+        if (dmem[0] == 32'hAABBCC42) begin
             $display("PASSED SB byte0");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect AABBCC42)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect AABBCC42)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 3 — SB byte offset 1
+    // TEST 3 — SB: store to byte offset 1
     //==========================================================================
     task run_test_3;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB byte offset 1", test_num);
+        $display("\n[TEST %0d] SB byte 1 — second byte written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD);
+        dmem[0] = 32'hAABBCCDD;
 
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h04200093); // ADDI x1, x0, 0x42
-        write_instr(  8, 32'h001F80A3); // SB x1, 1(x31)
-        write_instr( 12, 32'h0000006F);
+        // SB x1, 1(x0) → byte 1 becomes 0x42
+        imem[0] = 32'h04200093; // ADDI x1, x0, 0x42
+        imem[1] = 32'h001000A3; // SB x1, 1(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0xAABB42DD
-        if (read_word(32'h1000) == 32'hAABB42DD) begin
+        if (dmem[0] == 32'hAABB42DD) begin
             $display("PASSED SB byte1");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect AABB42DD)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect AABB42DD)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 4 — SB byte offset 2
+    // TEST 4 — SB: store to byte offset 2
     //==========================================================================
     task run_test_4;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB byte offset 2", test_num);
+        $display("\n[TEST %0d] SB byte 2 — third byte written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD);
+        dmem[0] = 32'hAABBCCDD;
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h04200093); // ADDI x1, x0, 0x42
-        write_instr(  8, 32'h001F8123); // SB x1, 2(x31)
-        write_instr( 12, 32'h0000006F);
+        // SB x1, 2(x0) → byte 2 becomes 0x42
+        imem[0] = 32'h04200093; // ADDI x1, x0, 0x42
+        imem[1] = 32'h00100123; // SB x1, 2(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0xAA42CCDD
-        if (read_word(32'h1000) == 32'hAA42CCDD) begin
+        if (dmem[0] == 32'hAA42CCDD) begin
             $display("PASSED SB byte2");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect AA42CCDD)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect AA42CCDD)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 5 — SB byte offset 3
+    // TEST 5 — SB: store to byte offset 3
     //==========================================================================
     task run_test_5;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB byte offset 3", test_num);
+        $display("\n[TEST %0d] SB byte 3 — highest byte written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD);
+        dmem[0] = 32'hAABBCCDD;
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h04200093); // ADDI x1, x0, 0x42
-        write_instr(  8, 32'h001F81A3); // SB x1, 3(x31)
-        write_instr( 12, 32'h0000006F);
+        // SB x1, 3(x0) → byte 3 becomes 0x42
+        imem[0] = 32'h04200093; // ADDI x1, x0, 0x42
+        imem[1] = 32'h001001A3; // SB x1, 3(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0x42BBCCDD
-        if (read_word(32'h1000) == 32'h42BBCCDD) begin
+        if (dmem[0] == 32'h42BBCCDD) begin
             $display("PASSED SB byte3");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 42BBCCDD)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 42BBCCDD)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 6 — SH halfword offset 0
+    // TEST 6 — SH: store halfword at offset 0
     //==========================================================================
     task run_test_6;
     begin
         test_num++;
-        $display("\n[TEST %0d] SH halfword offset 0", test_num);
+        $display("\n[TEST %0d] SH halfword 0 — lower 16 bits written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD);
+        dmem[0] = 32'hAABBCCDD;
 
-        // x1 = 0x1234 → but 12-bit imm only: use 0x123
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h12300093); // ADDI x1, x0, 0x123
-        write_instr(  8, 32'h001F9023); // SH x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        // x1 = 0x1234
+        // SH x1, 0(x0) → lower halfword becomes 0x1234
+        imem[0] = 32'h12300093; // ADDI x1, x0, 0x123  (12-bit imm = 0x123)
+        imem[1] = 32'h00101023; // SH x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0xAABB0123
-        if (read_word(32'h1000) == 32'hAABB0123) begin
+        if (dmem[0] == 32'hAABB0123) begin
             $display("PASSED SH half0");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect AABB0123)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect AABB0123)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 7 — SH halfword offset 2
+    // TEST 7 — SH: store halfword at offset 2
     //==========================================================================
     task run_test_7;
     begin
         test_num++;
-        $display("\n[TEST %0d] SH halfword offset 2", test_num);
+        $display("\n[TEST %0d] SH halfword 1 — upper 16 bits written", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'hAABBCCDD);
+        dmem[0] = 32'hAABBCCDD;
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h12300093); // ADDI x1, x0, 0x123
-        write_instr(  8, 32'h001F9123); // SH x1, 2(x31)
-        write_instr( 12, 32'h0000006F);
+        // SH x1, 2(x0) → upper halfword becomes 0x0123
+        imem[0] = 32'h12300093; // ADDI x1, x0, 0x123
+        imem[1] = 32'h00101123; // SH x1, 2(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
         // Expected: 0x0123CCDD
-        if (read_word(32'h1000) == 32'h0123CCDD) begin
+        if (dmem[0] == 32'h0123CCDD) begin
             $display("PASSED SH half1");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 0123CCDD)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 0123CCDD)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 8 — LB sign-extend positive (byte = 0x7F → 0x0000007F)
+    // TEST 8 — LB: sign-extend positive byte
     //==========================================================================
     task run_test_8;
     begin
         test_num++;
-        $display("\n[TEST %0d] LB sign-extend positive", test_num);
+        $display("\n[TEST %0d] LB sign-extend positive (0x7F -> 0x0000007F)", test_num);
         init_memory();
 
-        store_byte(32'h1000, 8'h7F);
+        dmem[0] = 32'hFF_FF_FF_7F; // byte 0 = 0x7F (positive)
 
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h000F8083); // LB x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00000083; // LB x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h0000007F) begin
+        if (dmem[0] == 32'h0000007F) begin
             $display("PASSED LB positive");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 0000007F)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 0000007F)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 9 — LB sign-extend negative (byte = 0x80 → 0xFFFFFF80)
+    // TEST 9 — LB: sign-extend negative byte
     //==========================================================================
     task run_test_9;
     begin
         test_num++;
-        $display("\n[TEST %0d] LB sign-extend negative", test_num);
+        $display("\n[TEST %0d] LB sign-extend negative (0x80 -> 0xFFFFFF80)", test_num);
         init_memory();
 
-        store_byte(32'h1000, 8'h80);
+        dmem[0] = 32'hFF_FF_FF_80; // byte 0 = 0x80 (negative when sign-extended)
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h000F8083); // LB x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00000083; // LB x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'hFFFFFF80) begin
+        if (dmem[0] == 32'hFFFFFF80) begin
             $display("PASSED LB negative");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect FFFFFF80)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect FFFFFF80)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 10 — LBU zero-extend (byte = 0x80 → 0x00000080)
+    // TEST 10 — LBU: zero-extend byte (0x80 -> 0x00000080)
     //==========================================================================
     task run_test_10;
     begin
         test_num++;
-        $display("\n[TEST %0d] LBU zero-extend", test_num);
+        $display("\n[TEST %0d] LBU zero-extend (0x80 -> 0x00000080)", test_num);
         init_memory();
 
-        store_byte(32'h1000, 8'h80);
+        dmem[0] = 32'hFF_FF_FF_80; // byte 0 = 0x80
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h000FC083); // LBU x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00004083; // LBU x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h00000080) begin
+        if (dmem[0] == 32'h00000080) begin
             $display("PASSED LBU");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 00000080)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 00000080)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 11 — LH sign-extend positive (half = 0x7FFF → 0x00007FFF)
+    // TEST 11 — LH: sign-extend positive halfword
     //==========================================================================
     task run_test_11;
     begin
         test_num++;
-        $display("\n[TEST %0d] LH sign-extend positive", test_num);
+        $display("\n[TEST %0d] LH sign-extend positive (0x7FFF -> 0x00007FFF)", test_num);
         init_memory();
 
-        store_half(32'h1000, 16'h7FFF);
+        dmem[0] = 32'hFFFF7FFF; // lower halfword = 0x7FFF
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h000F9083); // LH x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00001083; // LH x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h00007FFF) begin
+        if (dmem[0] == 32'h00007FFF) begin
             $display("PASSED LH positive");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 00007FFF)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 00007FFF)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 12 — LH sign-extend negative (half = 0x8000 → 0xFFFF8000)
+    // TEST 12 — LH: sign-extend negative halfword
     //==========================================================================
     task run_test_12;
     begin
         test_num++;
-        $display("\n[TEST %0d] LH sign-extend negative", test_num);
+        $display("\n[TEST %0d] LH sign-extend negative (0x8000 -> 0xFFFF8000)", test_num);
         init_memory();
 
-        store_half(32'h1000, 16'h8000);
+        dmem[0] = 32'h00008000; // lower halfword = 0x8000 (negative)
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h000F9083); // LH x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00001083; // LH x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'hFFFF8000) begin
+        if (dmem[0] == 32'hFFFF8000) begin
             $display("PASSED LH negative");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect FFFF8000)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect FFFF8000)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 13 — LHU zero-extend (half = 0x8000 → 0x00008000)
+    // TEST 13 — LHU: zero-extend halfword (0x8000 -> 0x00008000)
     //==========================================================================
     task run_test_13;
     begin
         test_num++;
-        $display("\n[TEST %0d] LHU zero-extend", test_num);
+        $display("\n[TEST %0d] LHU zero-extend (0x8000 -> 0x00008000)", test_num);
         init_memory();
 
-        store_half(32'h1000, 16'h8000);
+        dmem[0] = 32'hFFFF8000; // lower halfword = 0x8000
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h000FD083); // LHU x1, 0(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00005083; // LHU x1, 0(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h00008000) begin
+        if (dmem[0] == 32'h00008000) begin
             $display("PASSED LHU");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 00008000)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 00008000)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 14 — LB from byte offset 2 (sign-extend negative)
+    // TEST 14 — LB from non-zero byte offset (byte 2 of word)
     //==========================================================================
     task run_test_14;
     begin
         test_num++;
-        $display("\n[TEST %0d] LB byte offset 2 (0x90 -> 0xFFFFFF90)", test_num);
+        $display("\n[TEST %0d] LB byte offset 2 — sign-extend (0x90 -> 0xFFFFFF90)", test_num);
         init_memory();
 
-        store_byte(32'h1002, 8'h90); // byte at 0x1002
+        dmem[0] = 32'hFF_90_FF_FF; // byte 2 = 0x90
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h002F8083); // LB x1, 2(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00200083; // LB x1, 2(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'hFFFFFF90) begin
+        if (dmem[0] == 32'hFFFFFF90) begin
             $display("PASSED LB offset2");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect FFFFFF90)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect FFFFFF90)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 15 — LBU from byte offset 3 (zero-extend)
+    // TEST 15 — LBU from non-zero byte offset (byte 3 of word)
     //==========================================================================
     task run_test_15;
     begin
         test_num++;
-        $display("\n[TEST %0d] LBU byte offset 3 (0xAB -> 0x000000AB)", test_num);
+        $display("\n[TEST %0d] LBU byte offset 3 — zero-extend (0xAB -> 0x000000AB)", test_num);
         init_memory();
 
-        store_byte(32'h1003, 8'hAB);
+        dmem[0] = 32'hAB_FF_FF_FF; // byte 3 = 0xAB
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h003FC083); // LBU x1, 3(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00304083; // LBU x1, 3(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h000000AB) begin
+        if (dmem[0] == 32'h000000AB) begin
             $display("PASSED LBU offset3");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 000000AB)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 000000AB)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 16 — LH upper halfword offset 2 (sign-extend negative)
+    // TEST 16 — LH from upper halfword (offset 2)
     //==========================================================================
     task run_test_16;
     begin
@@ -578,26 +503,25 @@ module riscv_testbench;
         $display("\n[TEST %0d] LH upper halfword offset 2 (0xBEEF -> 0xFFFFBEEF)", test_num);
         init_memory();
 
-        store_half(32'h1002, 16'hBEEF);
+        dmem[0] = 32'hBEEF_1234; // upper halfword = 0xBEEF
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h002F9083); // LH x1, 2(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00201083; // LH x1, 2(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'hFFFFBEEF) begin
+        if (dmem[0] == 32'hFFFFBEEF) begin
             $display("PASSED LH upper half");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect FFFFBEEF)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect FFFFBEEF)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 17 — LHU upper halfword offset 2 (zero-extend)
+    // TEST 17 — LHU from upper halfword (offset 2)
     //==========================================================================
     task run_test_17;
     begin
@@ -605,20 +529,19 @@ module riscv_testbench;
         $display("\n[TEST %0d] LHU upper halfword offset 2 (0xBEEF -> 0x0000BEEF)", test_num);
         init_memory();
 
-        store_half(32'h1002, 16'hBEEF);
+        dmem[0] = 32'hBEEF_1234;
 
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h002FD083); // LHU x1, 2(x31)
-        write_instr(  8, 32'h001FA023); // SW x1, 0(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h00205083; // LHU x1, 2(x0)
+        imem[1] = 32'h00102023; // SW x1, 0(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h0000BEEF) begin
+        if (dmem[0] == 32'h0000BEEF) begin
             $display("PASSED LHU upper half");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 0000BEEF)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 0000BEEF)", dmem[0]);
         total_tests++;
     end
     endtask
@@ -629,23 +552,23 @@ module riscv_testbench;
     task run_test_18;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB -> LBU round-trip", test_num);
+        $display("\n[TEST %0d] SB then LBU round-trip", test_num);
         init_memory();
 
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h0AB00093); // ADDI x1, x0, 0xAB (lower 8 = 0xAB)
-        write_instr(  8, 32'h001F80A3); // SB x1, 1(x31)     → mem[0x1001] = 0xAB
-        write_instr( 12, 32'h001FC103); // LBU x2, 1(x31)    → x2 = 0x000000AB
-        write_instr( 16, 32'h002FA023); // SW x2, 0(x31)
-        write_instr( 20, 32'h0000006F);
+        // Write 0xAB to byte 1, then LBU it back
+        imem[0] = 32'h0AB00093; // ADDI x1, x0, 0xAB  (sign-extends, lower 8 = 0xAB)
+        imem[1] = 32'h001000A3; // SB x1, 1(x0)
+        imem[2] = 32'h00104103; // LBU x2, 1(x0)
+        imem[3] = 32'h00202023; // SW x2, 0(x0)
+        imem[4] = 32'h0000006F;
 
         reset_and_run(20);
 
-        if (read_word(32'h1000) == 32'h000000AB) begin
-            $display("PASSED SB->LBU");
+        if (dmem[0] == 32'h000000AB) begin
+            $display("PASSED SB→LBU round-trip");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 000000AB)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 000000AB)", dmem[0]);
         total_tests++;
     end
     endtask
@@ -656,51 +579,50 @@ module riscv_testbench;
     task run_test_19;
     begin
         test_num++;
-        $display("\n[TEST %0d] SH -> LH round-trip", test_num);
+        $display("\n[TEST %0d] SH then LH round-trip", test_num);
         init_memory();
 
-        write_instr(  0, 32'h00001FB7); // LUI x31, 1
-        write_instr(  4, 32'h12300093); // ADDI x1, x0, 0x123
-        write_instr(  8, 32'h001F9123); // SH x1, 2(x31)    → mem[0x1002:0x1003] = 0x0123
-        write_instr( 12, 32'h002F9103); // LH x2, 2(x31)    → x2 = 0x00000123
-        write_instr( 16, 32'h002FA023); // SW x2, 0(x31)
-        write_instr( 20, 32'h0000006F);
+        // Write 0x1234 to upper halfword, LH it back
+        imem[0] = 32'h12300093; // ADDI x1, x0, 0x123
+        imem[1] = 32'h00101123; // SH x1, 2(x0)
+        imem[2] = 32'h00201103; // LH x2, 2(x0)
+        imem[3] = 32'h00202023; // SW x2, 0(x0)
+        imem[4] = 32'h0000006F;
 
         reset_and_run(20);
 
-        if (read_word(32'h1000) == 32'h00000123) begin
-            $display("PASSED SH->LH");
+        if (dmem[0] == 32'h00000123) begin
+            $display("PASSED SH→LH round-trip");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 00000123)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 00000123)", dmem[0]);
         total_tests++;
     end
     endtask
 
     //==========================================================================
-    // TEST 20 — SB isolation: neighbours must NOT be corrupted
+    // TEST 20 — SB does NOT corrupt neighbouring bytes in the same word
     //==========================================================================
     task run_test_20;
     begin
         test_num++;
-        $display("\n[TEST %0d] SB isolation — neighbouring bytes untouched", test_num);
+        $display("\n[TEST %0d] SB isolation — neighbours untouched", test_num);
         init_memory();
 
-        store_word(32'h1000, 32'h11223344);
+        dmem[0] = 32'h11223344;
 
         // Write 0xFF to byte 1 only → expect 0x1122FF44
-        write_instr(  0, 32'h00001FB7);
-        write_instr(  4, 32'h0FF00093); // ADDI x1, x0, 0xFF
-        write_instr(  8, 32'h001F80A3); // SB x1, 1(x31)
-        write_instr( 12, 32'h0000006F);
+        imem[0] = 32'h0FF00093; // ADDI x1, x0, 0xFF
+        imem[1] = 32'h001000A3; // SB x1, 1(x0)
+        imem[2] = 32'h0000006F;
 
         reset_and_run(15);
 
-        if (read_word(32'h1000) == 32'h1122FF44) begin
+        if (dmem[0] == 32'h1122FF44) begin
             $display("PASSED SB isolation");
             passed_tests++;
         end else
-            $display("FAILED  [0x1000]=%h  (expect 1122FF44)", read_word(32'h1000));
+            $display("FAILED  dmem[0]=%h  (expect 1122FF44)", dmem[0]);
         total_tests++;
     end
     endtask
@@ -710,21 +632,20 @@ module riscv_testbench;
     //==========================================================================
     initial begin
         $display("========================================");
-        $display("Load/Store Testbench — test6.v style");
-        $display("SB SH SW LB LH LW LBU LHU");
+        $display("Load/Store Testbench (SB SH SW LB LH LW LBU LHU)");
         $display("========================================");
 
-        test_num     = 0;
+        test_num    = 0;
         passed_tests = 0;
         total_tests  = 0;
 
         run_test_1();   // SW + LW baseline
-        run_test_2();   // SB byte offset 0
-        run_test_3();   // SB byte offset 1
-        run_test_4();   // SB byte offset 2
-        run_test_5();   // SB byte offset 3
-        run_test_6();   // SH halfword offset 0
-        run_test_7();   // SH halfword offset 2
+        run_test_2();   // SB byte 0
+        run_test_3();   // SB byte 1
+        run_test_4();   // SB byte 2
+        run_test_5();   // SB byte 3
+        run_test_6();   // SH half 0
+        run_test_7();   // SH half 1
         run_test_8();   // LB positive sign-extend
         run_test_9();   // LB negative sign-extend
         run_test_10();  // LBU zero-extend
@@ -733,11 +654,11 @@ module riscv_testbench;
         run_test_13();  // LHU zero-extend
         run_test_14();  // LB from byte offset 2
         run_test_15();  // LBU from byte offset 3
-        run_test_16();  // LH from upper halfword (offset 2)
-        run_test_17();  // LHU from upper halfword (offset 2)
-        run_test_18();  // SB -> LBU round-trip
-        run_test_19();  // SH -> LH round-trip
-        run_test_20();  // SB isolation
+        run_test_16();  // LH from upper halfword
+        run_test_17();  // LHU from upper halfword
+        run_test_18();  // SB → LBU round-trip
+        run_test_19();  // SH → LH round-trip
+        run_test_20();  // SB isolation (no neighbour corruption)
 
         $display("\n========================================");
         $display("TEST SUMMARY");

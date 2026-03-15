@@ -1,7 +1,4 @@
-//==============================================================================
-// Complete RISC-V Single-Cycle Processor Testbench
-// Tests: 10 different instruction types and scenarios
-//==============================================================================
+
 `timescale 1ns/1ps
 
 module riscv_testbench;

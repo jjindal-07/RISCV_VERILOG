@@ -1,21 +1,3 @@
-// control_unit.v  —  Main Decoder
-//
-// FIX 1 (Issue 3 — JALR): Added dedicated 'jalr' output.
-//   Previously, JALR set jump=1. This made the next_pc mux in
-//   r24115079_riscv.v work only because jalr was checked before jump
-//   in the ternary chain — a fragile accident. Now:
-//     JAL  → jump=1, jalr=0
-//     JALR → jump=0, jalr=1   (mutually exclusive, unambiguous)
-//
-// FIX 2 (Issue 4 — SRAI): Changed SRAI detection from 'else' (any
-//   funct7 != 0) to an explicit check for funct7 == 0b0100000.
-//   A malformed shift with garbage funct7 now suppresses the register
-//   write instead of silently executing SRAI.
-//
-// FIX 3 (Issue 5 — R-type default): The inner case({funct7,funct3})
-//   now has a default that clears reg_write. Previously, an unknown
-//   funct7/funct3 combination would still write rs1+rs2 into rd
-//   because reg_write was set to 1 before the inner case.
 
 module control_unit(
     input      [6:0] opcode,
@@ -28,7 +10,7 @@ module control_unit(
     output reg       alu_src,
     output reg       branch,
     output reg       jump,
-    output reg       jalr,        // FIX 1: new dedicated JALR signal
+    output reg       jalr,       
 
     output reg [2:0] branch_type,
     output reg [3:0] alu_control,
@@ -37,7 +19,7 @@ module control_unit(
 
 always @(*) begin
 
-    // Safe defaults — all signals deasserted
+   
     reg_write   = 1'b0;
     mem_write   = 1'b0;
     mem_read    = 1'b0;
@@ -67,7 +49,7 @@ always @(*) begin
                 10'b010_0000_101: alu_control = 4'b0111; // SRA
                 10'b000_0000_010: alu_control = 4'b1000; // SLT
                 10'b000_0000_011: alu_control = 4'b1001; // SLTU
-                // FIX 3: unknown encoding — do NOT write register
+               
                 default: reg_write = 1'b0;
             endcase
         end
@@ -87,7 +69,7 @@ always @(*) begin
                 3'b011: alu_control = 4'b1001; // SLTIU
                 3'b001: alu_control = 4'b0101; // SLLI
                 3'b101: begin
-                    // FIX 2: explicit funct7 check instead of 'else'
+                    
                     if      (funct7 == 7'b000_0000) alu_control = 4'b0110; // SRLI
                     else if (funct7 == 7'b010_0000) alu_control = 4'b0111; // SRAI
                     else begin
@@ -136,7 +118,7 @@ always @(*) begin
         end
 
         //----------------------------------------------------------
-        // JALR  — FIX 1: uses jalr=1, NOT jump=1
+        // JALR 
         //----------------------------------------------------------
         7'b1100111: begin
             jalr      = 1'b1;  // PC = (rs1 + I-imm) & ~1

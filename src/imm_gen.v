@@ -1,5 +1,3 @@
-// imm_gen.v  —  Immediate Generator
-// No changes needed. All five RV32I immediate formats are correctly decoded.
 
 module imm_gen(
     input      [31:0] instruction,

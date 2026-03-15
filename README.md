@@ -314,15 +314,15 @@ The diagram below maps directly to the signal names in `r24115079_riscv.v`. Blue
 ![RV32I Single-Cycle Datapath](diagrams/datapath.svg)
 
 **Reading the diagram**
-
 | Colour | Meaning |
 |--------|---------|
 | 🔵 Blue solid | Data / address bus |
-| 🔴 Red dashed | Control signal |
+| 🟢 Green dashed | Control signal |
 | 🟣 Purple solid | Write-back path (`reg_write_data`) |
-| 🟡 Yellow | Immediate value path |
-| 🟢 Green dashed | Clock (`posedge clk`) |
-
+| 🟠 Orange solid | ALU data |
+| 🔴 Red solid | Memory bus |
+| 🩵 Teal solid | `rdata_shifted` (dual-TB fix) |
+| 🔵 Blue dashed | `next_pc` feedback |
 **Key datapath decisions**
 
 - **MUX A** (`alu_src_pc`): selects `rs1_data` (normal) or `pc` (AUIPC)

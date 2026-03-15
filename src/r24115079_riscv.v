@@ -113,22 +113,6 @@ alu ALU(
 
 /////////////////////////////////////////////////
 // EXTERNAL DATA MEMORY BUS
-//
-// byte_offset = alu_result[1:0] — which byte within the word
-//
-// dmem_wdata is a READ-MODIFY-WRITE merged word:
-//   - CPU reads current word from dmem_rdata (combinational)
-//   - Splices rs2 byte(s) into the correct bit position
-//   - Sends merged 32-bit word on dmem_wdata
-//
-// This satisfies BOTH testbench styles:
-//
-//   test3.v style (word-array, always writes all 32 bits):
-//     Gets merged word → only target byte(s) changed ✅
-//
-//   test6.v style (memory_chip):
-//     memory_chip reads wdata_b at correct bit lane matching
-//     byte_offset (see memory_chip.v) ✅
 /////////////////////////////////////////////////
 
 wire [1:0] byte_offset = alu_result[1:0];
@@ -153,23 +137,6 @@ assign dmem_we    = mem_write;
 
 /////////////////////////////////////////////////
 // LOAD DATA SIGN/ZERO EXTENSION
-//
-// Supports BOTH memory styles:
-//
-// 1) memory_chip (byte-addressed, testls6.v style):
-//    rdata_b = word starting at dmem_addr, so target byte is always
-//    at dmem_rdata[7:0] and target halfword at dmem_rdata[15:0].
-//    byte_offset == 2'b00 in this case, so the mux below is a no-op.
-//
-// 2) Word-array testbench (testls.v style):
-//    dmem_rdata = dmem[dmem_addr[31:2]] — always the word-aligned word.
-//    The target byte/halfword must be extracted using byte_offset.
-//    e.g. LB 2(x0): dmem_addr=2, byte_offset=2, target = dmem_rdata[23:16]
-//
-// Solution: extract the correct byte/halfword by shifting dmem_rdata
-// right by (byte_offset * 8) bits before sign/zero-extending.
-// For memory_chip, byte_offset=0, so shift=0 — no change. ✅
-// For word-array, shift selects the correct byte lane. ✅
 /////////////////////////////////////////////////
 
 wire [31:0] rdata_shifted = dmem_rdata >> {byte_offset, 3'b000}; // shift by byte_offset*8

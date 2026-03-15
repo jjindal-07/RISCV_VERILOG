@@ -1,8 +1,4 @@
-// register_file.v — 32 x 32-bit Register File
-//
-// Change from academic version:
-//   sp (x2) updated from 0x2000 to 0x4000 because memory_chip is now
-//   16 KB (0x0000–0x3FFF) and the stack must start at the very top.
+
 
 module register_file(
     input             clk,

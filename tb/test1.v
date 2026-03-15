@@ -1,23 +1,3 @@
-//==============================================================================
-// RISC-V Testbench — Real-World Architecture Version
-//
-// Converted from the original test1.v for use with the real-world design where:
-//   - data_memory is no longer inside r24115079_riscv
-//   - Both instruction memory and data memory live in memory_chip (16 KB)
-//   - CPU and memory_chip are separate modules wired in the testbench
-//
-// Changes from original test1.v:
-//   1. imem[] array replaced by write_instr(byte_addr, instr) calls
-//   2. read_word / store_word now access mem_chip.mem[] instead of uut.DM.mem[]
-//   3. Each test adds LUI x31,1 as first instruction to load 0x1000 into x31
-//   4. All SW xN,offset(x0) changed to SW xN,offset(x31) — results go to
-//      data area (0x1000+) to avoid corrupting program code in unified memory
-//   5. All read_word(4*N) changed to read_word(0x1000 + 4*N)
-//   6. All store_word(4*N) changed to store_word(0x1000 + 4*N)
-//   7. All LW xN,offset(x0) in tests changed to LW xN,offset(x31)
-//   8. Processor instantiation now also instantiates memory_chip alongside it
-//==============================================================================
-
 `timescale 1ns/1ps
 
 module riscv_testbench;

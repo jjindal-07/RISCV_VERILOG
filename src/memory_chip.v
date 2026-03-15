@@ -1,17 +1,3 @@
-// memory_chip.v — Unified Dual-Port Memory (16 KB)
-//
-// CPU sends a READ-MODIFY-WRITE merged word on wdata_b.
-// The merged word has the new byte/halfword already spliced into
-// the correct bit position matching addr_b[1:0].
-//
-// So memory_chip must extract from wdata_b at the correct bit lane:
-//   SB offset 0 → wdata_b[7:0]    SB offset 1 → wdata_b[15:8]
-//   SB offset 2 → wdata_b[23:16]  SB offset 3 → wdata_b[31:24]
-//   SH offset 0 → wdata_b[15:0]   SH offset 2 → wdata_b[31:16]
-//   SW           → wdata_b[31:0]  (all 4 bytes)
-//
-// Read port: always returns word starting at addr_b (byte-addressed).
-// Target byte is always at rdata_b[7:0], target half at rdata_b[15:0].
 
 module memory_chip (
     input  wire        clk,
@@ -41,9 +27,7 @@ assign data_a = { mem[addr_a+3], mem[addr_a+2],
                   mem[addr_a+1], mem[addr_a]   };
 
 // Port B — synchronous write
-// CPU sends a READ-MODIFY-WRITE merged word on wdata_b.
-// The new byte/halfword is spliced into the correct bit lane of wdata_b.
-// We write to the word-aligned address using the correct bit lanes.
+
 wire [31:0] addr_b_aligned = {addr_b[31:2], 2'b00};
 wire [1:0] boff = addr_b[1:0];
 
@@ -68,7 +52,7 @@ always @(posedge clk) begin
                         mem[addr_b_aligned+2] <= wdata_b[23:16];
                         mem[addr_b_aligned+3] <= wdata_b[31:24];
                     end
-                    default: begin // misaligned — do nothing
+                    default: begin
                     end
                 endcase
             end
@@ -83,9 +67,7 @@ always @(posedge clk) begin
 end
 
 // Port B — combinational read
-// Returns the WORD-ALIGNED word containing addr_b.
-// The CPU extracts the correct byte/halfword using addr_b[1:0] (byte_offset).
-// This matches the word-array testbench behavior exactly.
+
 assign rdata_b = { mem[addr_b_aligned+3], mem[addr_b_aligned+2],
                    mem[addr_b_aligned+1], mem[addr_b_aligned]   };
 

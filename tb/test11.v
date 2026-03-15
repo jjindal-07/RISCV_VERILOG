@@ -1,27 +1,4 @@
-//==============================================================================
-// Adversarial RISC-V Testbench — CORRECTED v2
-//
-// Fixes applied vs v1:
-//
-//  [D3]  SB/LB address collision: SW x3,0(x0) was overwriting mem[1] where
-//        0x7F was stored. Fixed by separating byte test addresses — 0xFF at
-//        addr 0, 0x7F at addr 4, all result SWs at addr 8+ (no overlap).
-//
-//  [E1-E3] Register pollution: register_file has no rst input; regs persist
-//        between test groups. Fixed by pre-zeroing every register that will
-//        be checked at the start of each group (ADDI xN, x0, 0).
-//
-//  [E6]  Wrong BLTU encoding: 0x00106463 decoded to BLTU x0,x1 (rs1=x0
-//        instead of x2), making 0<3 always TRUE -> always branching. Fixed
-//        to 0x00116463 = BLTU x2,x1 (rs1=x2=5, rs2=x1=3 -> 5<3 = FALSE).
-//
-//  [F2]  Register pollution on x2: x2 held stale value from Group E, making
-//        "SW x2,4(x0) exp 0" fail. Fixed by inserting ADDI x2,x0,0 before
-//        the JALR sequence and adjusting the jump target address accordingly.
-//
-//  [I5]  Wrong SLTI encoding: 0x00012313 decoded to SLTI x6,x2,0 (rs1=x2=1)
-//        instead of SLTI x6,x1,0. Fixed to 0x0000A313 (rs1=x1).
-//==============================================================================
+
 `timescale 1ns/1ps
 
 module test_adversarial;

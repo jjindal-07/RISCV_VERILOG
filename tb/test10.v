@@ -1,28 +1,4 @@
-//==============================================================================
-// RISC-V Processor — Complex Algorithm Testbench
-//
-// Five complete programs. Every instruction encoding was produced by a
-// two-pass Python assembler and independently cross-checked.
-//
-// ┌──────┬────────────────────────────────────┬─────────────────────────────┐
-// │ Test │ Program                            │ Expected result             │
-// ├──────┼────────────────────────────────────┼─────────────────────────────┤
-// │  1   │ Selection Sort  {5,3,8,1,9,2}      │ dmem[0x200..] = {1,2,3,5,8,9│
-// │  2   │ Recursive GCD(48,36)               │ dmem[0] = 12                │
-// │  3   │ Linked-List Traversal & Sum        │ dmem[0] = 60                │
-// │  4a  │ Binary Search: find 17 in sorted[] │ dmem[0] = 4  (index)        │
-// │  4b  │ Binary Search: find 15  (miss)     │ dmem[0] = 0xFFFFFFFF        │
-// │  5   │ Sieve of Eratosthenes  (N=30)      │ dmem[0] = 10                │
-// └──────┴────────────────────────────────────┴─────────────────────────────┘
-//
-// Memory map (dmem 8 KB, sp starts at 0x2000):
-//   0x0000  scratch / result area
-//   0x0100  linked-list nodes     (Test 3)
-//   0x0200  sort array            (Test 1)
-//   0x0300  binary-search array   (Test 4)
-//   0x0400  sieve byte array      (Test 5)
-//   0x1000..0x1FFF  stack (grows down)
-//==============================================================================
+
 `timescale 1ns/1ps
 
 module riscv_testbench;

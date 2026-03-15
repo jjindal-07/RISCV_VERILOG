@@ -1,0 +1,390 @@
+`timescale 1ns/1ps
+
+module riscv_testbench;
+
+    reg clk;
+    reg rst;
+
+    wire [31:0] imem_addr;
+    wire [31:0] imem_data;
+    wire [31:0] dmem_addr;
+    wire [31:0] dmem_wdata;
+    wire        dmem_we;
+    wire [31:0] dmem_rdata;
+    wire [31:0] pc_out;
+    wire [31:0] reg_write_data;
+
+    reg [31:0] imem [0:1023];
+    reg [31:0] dmem [0:1023];
+
+    integer test_num;
+    integer passed_tests;
+    integer total_tests;
+    integer passed;
+    integer total;
+    integer i;
+
+    r24115079_riscv uut (
+        .clk(clk), .rst(rst),
+        .imem_addr(imem_addr), .imem_data(imem_data),
+        .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
+        .dmem_we(dmem_we),    .dmem_rdata(dmem_rdata),
+        .pc_out(pc_out),
+        .reg_write_data(reg_write_data)
+    );
+
+    initial begin clk = 0; forever #5 clk = ~clk; end
+
+    assign imem_data  = imem[imem_addr[31:2]];
+    assign dmem_rdata = dmem[dmem_addr[31:2]];
+
+    always @(posedge clk) begin
+        if (dmem_we) dmem[dmem_addr[31:2]] <= dmem_wdata;
+    end
+
+    task init_memory;
+        begin
+            for (i = 0; i < 1024; i = i + 1) begin
+                imem[i] = 32'h00000013;
+                dmem[i] = 32'h00000000;
+            end
+        end
+    endtask
+
+    task reset_and_run;
+        input integer cycles;
+        integer j;
+        begin
+            rst = 1; #20; rst = 0;
+            for (j = 0; j < cycles; j = j + 1) @(posedge clk);
+        end
+    endtask
+
+task run_test_1;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Basic Arithmetic (ADD, SUB)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00500093;  // ADDI x1, x0, 5
+            imem[1] = 32'h00300113;  // ADDI x2, x0, 3
+            imem[2] = 32'h002081B3;  // ADD x3, x1, x2
+            imem[3] = 32'h40208233;  // SUB x4, x1, x2
+            imem[4] = 32'h00302023;  // SW x3, 0(x0)
+            imem[5] = 32'h00402223;  // SW x4, 4(x0)
+            imem[6] = 32'h0000006F;  // JAL x0, 0 (infinite loop/halt)
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd8 && dmem[0 + 1] == 32'd2) begin
+                $display("  PASSED: ADD=8, SUB=2");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: ADD=%0d (exp 8), SUB=%0d (exp 2)", dmem[0 + 0], dmem[0 + 1]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 2: Logical Operations
+    task run_test_2;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Logical Operations (AND, OR, XOR)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h0F000093;  // ADDI x1, x0, 0x0F0
+            imem[1] = 32'h0FF00113;  // ADDI x2, x0, 0x0FF
+            imem[2] = 32'h0020F1B3;  // AND x3, x1, x2
+            imem[3] = 32'h0020E233;  // OR x4, x1, x2
+            imem[4] = 32'h0020C2B3;  // XOR x5, x1, x2
+            imem[5] = 32'h00302023;  // SW x3, 0(x0)
+            imem[6] = 32'h00402223;  // SW x4, 4(x0)
+            imem[7] = 32'h00502423;  // SW x5, 8(x0)
+            imem[8] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'h0F0 && dmem[0 + 1] == 32'h0FF && dmem[0 + 2] == 32'h00F) begin
+                $display("  PASSED: AND=0xF0, OR=0xFF, XOR=0x0F");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: AND=0x%h (exp 0xF0), OR=0x%h (exp 0xFF), XOR=0x%h (exp 0x0F)", 
+                    dmem[0 + 0], dmem[0 + 1], dmem[0 + 2]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 3: Immediate Operations  
+    task run_test_3;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Immediate Operations", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00A00093;  // ADDI x1, x0, 10
+            imem[1] = 32'h01408113;  // ADDI x2, x1, 20
+            imem[2] = 32'h00F17193;  // ANDI x3, x2, 0x00F
+            imem[3] = 32'h0FF06213;  // ORI x4, x0, 0x0FF
+            imem[4] = 32'h00202023;  // SW x2, 0(x0)
+            imem[5] = 32'h00302223;  // SW x3, 4(x0)
+            imem[6] = 32'h00402423;  // SW x4, 8(x0)
+            imem[7] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd30 && dmem[0 + 1] == 32'd14 && dmem[0 + 2] == 32'h0FF) begin
+                $display("  PASSED: ADDI=30, ANDI=14, ORI=255");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: ADDI=%0d (exp 30), ANDI=%0d (exp 14), ORI=%0d (exp 255)", 
+                    dmem[0 + 0], dmem[0 + 1], dmem[0 + 2]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 4: Load/Store
+    task run_test_4;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Load and Store", test_num);
+            init_memory();
+            
+            // Preload data
+            dmem[0] = 32'hDEADBEEF;
+            dmem[1] = 32'hCAFEBABE;
+
+            imem[0] = 32'h00002083;  // LW x1, 0(x0)
+            imem[1] = 32'h00402103;  // LW x2, 4(x0)
+            imem[2] = 32'h002081B3;  // ADD x3, x1, x2
+            imem[3] = 32'h00302423;  // SW x3, 8(x0)
+            imem[4] = 32'h00102623;  // SW x1, 12(x0)
+            imem[5] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 2] == 32'hA9AC79AD && dmem[0 + 3] == 32'hDEADBEEF) begin
+                $display("  PASSED: Load/Store working");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: mem_chip.mem[2]=0x%h (exp 0xA9AC79AD), mem_chip.mem[3]=0x%h (exp 0xDEADBEEF)", 
+                    dmem[0 + 2], dmem[0 + 3]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 5: BEQ
+    task run_test_5;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Branch Equal (BEQ)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00500093;  // ADDI x1, x0, 5
+            imem[1] = 32'h00500113;  // ADDI x2, x0, 5
+            imem[2] = 32'h00208463;  // BEQ x1, x2, 8
+            imem[3] = 32'h06300193;  // ADDI x3, x0, 99 (skipped)
+            imem[4] = 32'h06300213;  // ADDI x4, x0, 99 (skipped)
+            imem[5] = 32'h02A00293;  // ADDI x5, x0, 42
+            imem[6] = 32'h00502023;  // SW x5, 0(x0)
+            imem[7] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd42) begin
+                $display("  PASSED: Branch taken correctly");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: mem_chip.mem[0]=%0d (exp 42)", dmem[0 + 0]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 6: BNE
+    task run_test_6;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Branch Not Equal (BNE)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00500093;  // ADDI x1, x0, 5
+            imem[1] = 32'h00300113;  // ADDI x2, x0, 3
+            imem[2] = 32'h00209463;  // BNE x1, x2, 8
+            imem[3] = 32'h06300193;  // ADDI x3, x0, 99 (skipped)
+            imem[4] = 32'h06300213;  // ADDI x4, x0, 99 (skipped)
+            imem[5] = 32'h04D00293;  // ADDI x5, x0, 77
+            imem[6] = 32'h00502023;  // SW x5, 0(x0)
+            imem[7] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd77) begin
+                $display("  PASSED: Branch taken correctly");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: mem_chip.mem[0]=%0d (exp 77)", dmem[0 + 0]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 7: BLT
+    task run_test_7;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Branch Less Than (BLT)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00300093;  // ADDI x1, x0, 3
+            imem[1] = 32'h00500113;  // ADDI x2, x0, 5
+            imem[2] = 32'h0020C463;  // BLT x1, x2, 8
+            imem[3] = 32'h06300193;  // ADDI x3, x0, 99 (skipped)
+            imem[4] = 32'h06300213;  // ADDI x4, x0, 99 (skipped)
+            imem[5] = 32'h03700293;  // ADDI x5, x0, 55
+            imem[6] = 32'h00502023;  // SW x5, 0(x0)
+            imem[7] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd55) begin
+                $display("  PASSED: Branch taken correctly");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: mem_chip.mem[0]=%0d (exp 55)", dmem[0 + 0]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 8: Simple Loop
+    task run_test_8;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Simple Loop (Sum 1-5)", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00000093;  // ADDI x1, x0, 0 (sum)
+            imem[1] = 32'h00100113;  // ADDI x2, x0, 1 (i)
+            imem[2] = 32'h00600193;  // ADDI x3, x0, 6 (limit)
+            imem[3] = 32'h002080B3;  // ADD x1, x1, x2 (loop: sum += i)
+            imem[4] = 32'h00110113;  // ADDI x2, x2, 1 (i++)
+            imem[5] = 32'hFE314CE3;  // BLT x2, x3, -8 (goto loop)
+            imem[6] = 32'h00102023;  // SW x1, 0(x0)
+            imem[7] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(50);
+            
+            if (dmem[0 + 0] == 32'd15) begin
+                $display("  PASSED: Sum = 15");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: Sum=%0d (exp 15)", dmem[0 + 0]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 9: Shifts
+    task run_test_9;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Shift Operations", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00800093;  // ADDI x1, x0, 8
+            imem[1] = 32'h00200113;  // ADDI x2, x0, 2
+            imem[2] = 32'h002091B3;  // SLL x3, x1, x2
+            imem[3] = 32'h0020D233;  // SRL x4, x1, x2
+            imem[4] = 32'h00302023;  // SW x3, 0(x0)
+            imem[5] = 32'h00402223;  // SW x4, 4(x0)
+            imem[6] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd32 && dmem[0 + 1] == 32'd2) begin
+                $display("  PASSED: SLL=32, SRL=2");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: SLL=%0d (exp 32), SRL=%0d (exp 2)", dmem[0 + 0], dmem[0 + 1]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Test 10: Set Less Than
+    task run_test_10;
+        begin
+            test_num = test_num + 1;
+            $display("\n[TEST %0d] Set Less Than", test_num);
+            init_memory();
+            
+            imem[0] = 32'h00500093;  // ADDI x1, x0, 5
+            imem[1] = 32'h00A00113;  // ADDI x2, x0, 10
+            imem[2] = 32'h0020A1B3;  // SLT x3, x1, x2
+            imem[3] = 32'h00112233;  // SLT x4, x2, x1
+            imem[4] = 32'h00A0A293;  // SLTI x5, x1, 10
+            imem[5] = 32'h00302023;  // SW x3, 0(x0)
+            imem[6] = 32'h00402223;  // SW x4, 4(x0)
+            imem[7] = 32'h00502423;  // SW x5, 8(x0)
+            imem[8] = 32'h0000006F;  // JAL x0, 0
+            
+            reset_and_run(20);
+            
+            if (dmem[0 + 0] == 32'd1 && dmem[0 + 1] == 32'd0 && dmem[0 + 2] == 32'd1) begin
+                $display("  PASSED: SLT results correct");
+                passed_tests = passed_tests + 1;
+            end else begin
+                $display("  FAILED: Results: %0d, %0d, %0d (exp 1, 0, 1)", dmem[0 + 0], dmem[0 + 1], dmem[0 + 2]);
+            end
+            total_tests = total_tests + 1;
+        end
+    endtask
+    
+    // Main test sequence
+    initial begin
+        $display("========================================");
+        $display("RISC-V Processor Testbench");
+        $display("========================================");
+        
+        test_num = 0;
+        passed_tests = 0;
+        total_tests = 0;
+        
+        run_test_1();
+        run_test_2();
+        run_test_3();
+        run_test_4();
+        run_test_5();
+        run_test_6();
+        run_test_7();
+        run_test_8();
+        run_test_9();
+        run_test_10();
+        
+        $display("\n========================================");
+        $display("TEST SUMMARY");
+        $display("========================================");
+        $display("Passed: %0d/%0d tests", passed_tests, total_tests);
+        if (passed_tests == total_tests) begin
+            $display("*** ALL TESTS PASSED ***");
+        end else begin
+            $display("*** SOME TESTS FAILED ***");
+        end
+        $display("========================================\n");
+        
+        $finish;
+    end
+    
+    // Timeout
+
+    initial begin
+        #500000;
+        $display("\n[ERROR] Simulation timeout");
+        $finish;
+    end
+
+endmodule
