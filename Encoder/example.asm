@@ -1,17 +1,11 @@
-# RV32I test program
-# Computes sum = 1+2+3+4+5
-
-.equ LIMIT, 6
-
-    addi  x1, x0, 0       # sum = 0
-    addi  x2, x0, 1       # i = 1
-    addi  x3, x0, LIMIT   # limit
-
-loop:
-    add   x1, x1, x2      # sum += i
-    addi  x2, x2, 1       # i++
-    blt   x2, x3, loop    # if i < limit goto loop
-
-    sw    x1, 0(x0)        # store result
-halt:
-    j     halt             # infinite loop
+ADDI x1, x0, 48
+ADDI x2, x0, 36
+BEQ  x1, x2, +20
+BLT  x1, x2, +12
+SUB  x1, x1, x2
+JAL  x0, -12
+SUB  x2, x2, x1
+JAL  x0, -20
+LUI  x5, 1
+SW   x1, 0(x5)
+JAL  x0, 0

@@ -33,9 +33,7 @@ wire lui;
 wire [31:0] load_data;
 reg  branch_taken;
 
-/////////////////////////////////////////////////
-// PC
-/////////////////////////////////////////////////
+//PC
 pc pc_reg(
     .clk    (clk),
     .rst    (rst),
@@ -45,9 +43,7 @@ pc pc_reg(
 assign pc_out   = pc;
 assign pc_plus4 = pc + 32'd4;
 
-/////////////////////////////////////////////////
-// INSTRUCTION FETCH
-/////////////////////////////////////////////////
+//INSTRUCTION FETCH
 assign imem_addr   = pc;
 assign instruction = imem_data;
 assign rs1    = instruction[19:15];
@@ -57,9 +53,7 @@ assign funct3 = instruction[14:12];
 assign jalr_target = (rs1_data + imm) & ~32'b1;
 assign lui         = (instruction[6:0] == 7'b011_0111);
 
-/////////////////////////////////////////////////
-// CONTROL UNIT
-/////////////////////////////////////////////////
+//CONTROL UNIT
 control_unit CU(
     .opcode     (instruction[6:0]),
     .funct3     (instruction[14:12]),
@@ -76,9 +70,7 @@ control_unit CU(
     .alu_control(alu_control)
 );
 
-/////////////////////////////////////////////////
-// REGISTER FILE
-/////////////////////////////////////////////////
+//REGISTER FILE
 register_file RF(
     .clk       (clk),
     .rs1       (rs1),
@@ -90,17 +82,13 @@ register_file RF(
     .rs2_data  (rs2_data)
 );
 
-/////////////////////////////////////////////////
-// IMMEDIATE GENERATOR
-/////////////////////////////////////////////////
+//IMMEDIATE GENERATOR
 imm_gen IG(
     .instruction(instruction),
     .imm_out    (imm)
 );
 
-/////////////////////////////////////////////////
-// ALU
-/////////////////////////////////////////////////
+//ALU
 assign alu_in1 = alu_src_pc ? pc  : rs1_data;
 assign alu_in2 = alu_src    ? imm : rs2_data;
 
@@ -111,9 +99,7 @@ alu ALU(
     .result     (alu_result)
 );
 
-/////////////////////////////////////////////////
-// EXTERNAL DATA MEMORY BUS
-/////////////////////////////////////////////////
+//EXTERNAL DATA MEMORY BUS
 
 wire [1:0] byte_offset = alu_result[1:0];
 
@@ -135,9 +121,7 @@ assign dmem_addr  = alu_result;
 assign dmem_wdata = dmem_wdata_merged;
 assign dmem_we    = mem_write;
 
-/////////////////////////////////////////////////
-// LOAD DATA SIGN/ZERO EXTENSION
-/////////////////////////////////////////////////
+//LOAD DATA SIGN/ZERO EXTENSION
 
 wire [31:0] rdata_shifted = dmem_rdata >> {byte_offset, 3'b000}; // shift by byte_offset*8
 
@@ -149,18 +133,14 @@ assign load_data =
     (funct3 == 3'b101) ? {16'b0, rdata_shifted[15:0]}                    : // LHU
                          dmem_rdata;
 
-/////////////////////////////////////////////////
-// WRITE-BACK MUX
-/////////////////////////////////////////////////
+//WRITE-BACK MUX
 assign reg_write_data =
     (jalr || jump) ? pc_plus4   :
     mem_read       ? load_data  :
     lui            ? imm        :
                      alu_result;
 
-/////////////////////////////////////////////////
-// BRANCH LOGIC
-/////////////////////////////////////////////////
+//BRANCH LOGIC
 always @(*) begin
     branch_taken = 1'b0;
     if (branch) begin
@@ -176,9 +156,7 @@ always @(*) begin
     end
 end
 
-/////////////////////////////////////////////////
-// NEXT PC MUX
-/////////////////////////////////////////////////
+//NEXT PC MUX
 assign next_pc =
     jalr                     ? jalr_target :
     jump                     ? (pc + imm)  :
