@@ -91,7 +91,7 @@ module test_adversarial;
     // -----------------------------------------------------------------------
     // CPU — exact 10-port assignment interface
     // -----------------------------------------------------------------------
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk           (clk),
         .rst           (rst),
         .imem_addr     (imem_addr),
@@ -115,7 +115,6 @@ module test_adversarial;
         .addr_b   (dmem_addr),
         .wdata_b  (dmem_wdata),
         .we_b     (dmem_we),
-        .funct3_b (uut.funct3),
         .rdata_b  (dmem_rdata)
     );
 

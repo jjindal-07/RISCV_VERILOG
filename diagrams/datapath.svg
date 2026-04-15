@@ -29,7 +29,7 @@
 
   <!-- TITLE -->
   <text x="550" y="34" text-anchor="middle" font-size="17" font-weight="bold" fill="#f1f5f9">RV32I Single-Cycle Datapath</text>
-  <text x="550" y="52" text-anchor="middle" font-size="10" fill="#94a3b8">r24115079_riscv.v  ·  single-cycle  ·  von Neumann  ·  16 KB unified memory_chip  ·  dual-testbench load/store</text>
+  <text x="550" y="52" text-anchor="middle" font-size="10" fill="#94a3b8">24115079_riscv.v  ·  single-cycle  ·  von Neumann  ·  16 KB unified memory_chip  ·  dual-testbench load/store</text>
 
   <!-- ══ ROW 1: PC + Instruction Memory ══ -->
 

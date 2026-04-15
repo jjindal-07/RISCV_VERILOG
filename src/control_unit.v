@@ -7,7 +7,7 @@ module control_unit(
     output reg       reg_write,
     output reg       mem_write,
     output reg       mem_read,
-    output reg       alu_src,
+    output reg       alu_src_imm,
     output reg       branch,
     output reg       jump,
     output reg       jalr,       
@@ -23,7 +23,7 @@ always @(*) begin
     reg_write   = 1'b0;
     mem_write   = 1'b0;
     mem_read    = 1'b0;
-    alu_src     = 1'b0;
+    alu_src_imm     = 1'b0;
     branch      = 1'b0;
     jump        = 1'b0;
     jalr        = 1'b0;
@@ -56,7 +56,7 @@ always @(*) begin
         // I-TYPE ALU  (ADDI XORI ORI ANDI SLTI SLTIU SLLI SRLI SRAI)
         7'b0010011: begin
             reg_write = 1'b1;
-            alu_src   = 1'b1;
+            alu_src_imm   = 1'b1;
             case (funct3)
                 3'b000: alu_control = 4'b0000; // ADDI
                 3'b100: alu_control = 4'b0100; // XORI
@@ -82,14 +82,14 @@ always @(*) begin
         7'b0000011: begin
             reg_write   = 1'b1;
             mem_read    = 1'b1;
-            alu_src     = 1'b1;
+            alu_src_imm     = 1'b1;
             alu_control = 4'b0000; // addr = rs1 + imm
         end
 
         // STORE  (SB SH SW)
         7'b0100011: begin
             mem_write   = 1'b1;
-            alu_src     = 1'b1;
+            alu_src_imm     = 1'b1;
             alu_control = 4'b0000; // addr = rs1 + imm
         end
 
@@ -110,7 +110,7 @@ always @(*) begin
         7'b1100111: begin
             jalr      = 1'b1;  // PC = (rs1 + I-imm) & ~1
             reg_write = 1'b1;  // rd = PC+4
-            alu_src   = 1'b1;
+            alu_src_imm   = 1'b1;
         end
 
         // LUI
@@ -121,7 +121,7 @@ always @(*) begin
         // AUIPC
         7'b0010111: begin
             reg_write   = 1'b1;
-            alu_src     = 1'b1;
+            alu_src_imm     = 1'b1;
             alu_src_pc  = 1'b1;
             alu_control = 4'b0000; // rd = PC + (imm<<12)
         end

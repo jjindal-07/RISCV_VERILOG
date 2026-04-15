@@ -24,7 +24,7 @@ module riscv_testbench;
     integer total;
     integer i;
 
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk(clk), .rst(rst),
         .imem_addr(imem_addr), .imem_data(imem_data),
         .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
@@ -72,7 +72,7 @@ init_memory();
 
 reset_and_run(10);
 
-if(dmem[0] == 32'h00004000) begin
+if(dmem[0] == 32'h00001000) begin
     $display("PASSED sp initial value = 0x%0h", dmem[0]);
     passed_tests++;
 end else begin

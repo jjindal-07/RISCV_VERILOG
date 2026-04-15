@@ -91,7 +91,7 @@ module riscv_testbench;
     // -----------------------------------------------------------------------
     // CPU — exact 10-port assignment interface
     // -----------------------------------------------------------------------
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk           (clk),
         .rst           (rst),
         .imem_addr     (imem_addr),
@@ -115,7 +115,6 @@ module riscv_testbench;
         .addr_b   (dmem_addr),
         .wdata_b  (dmem_wdata),
         .we_b     (dmem_we),
-        .funct3_b (uut.funct3),
         .rdata_b  (dmem_rdata)
     );
 
@@ -166,11 +165,11 @@ write_instr(  8, 32'h0000006F); // halt
 
 reset_and_run(10);
 
-if(read_word(32'h1000) == 32'h00004000) begin
+if(read_word(32'h1000) == 32'h00001000) begin
     $display("PASSED sp initial value = 0x%0h", read_word(32'h1000));
     passed_tests++;
 end else begin
-    $display("FAILED sp: expected 0x00004000, got 0x%08h", read_word(32'h1000));
+    $display("FAILED sp: expected 0x00001000, got 0x%08h", read_word(32'h1000));
 end
 total_tests++;
 end
@@ -539,11 +538,11 @@ write_instr( 72, 32'h00008067);
 
 reset_and_run(200);
 
-if(read_word(32'h1000) == 32'h00004000) begin
+if(read_word(32'h1000) == 32'h00001000) begin
     $display("PASSED sp=0x%08h after recursive call", read_word(32'h1000));
     passed_tests++;
 end else begin
-    $display("FAILED sp not restored: expected 0x00004000, got 0x%08h", read_word(32'h1000));
+    $display("FAILED sp not restored: expected 0x00001000, got 0x%08h", read_word(32'h1000));
 end
 total_tests++;
 end

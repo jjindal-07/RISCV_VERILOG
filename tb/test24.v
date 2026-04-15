@@ -25,7 +25,7 @@ module riscv_testbench;
 
     wire [31:0] reg_write_data;
 
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk(clk), .rst(rst),
         .imem_addr(imem_addr), .imem_data(imem_data),
         .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),

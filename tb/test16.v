@@ -26,7 +26,7 @@ module riscv_testbench;
     integer i;
 
     // Instantiate processor
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk(clk),
         .rst(rst),
         .imem_addr(imem_addr),

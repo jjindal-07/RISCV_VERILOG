@@ -88,7 +88,7 @@ module riscv_testbench;
     // -----------------------------------------------------------------------
     // CPU
     // -----------------------------------------------------------------------
-    r24115079_riscv uut (
+    riscv_processor uut (
         .clk           (clk),
         .rst           (rst),
         .imem_addr     (imem_addr),
@@ -112,7 +112,6 @@ module riscv_testbench;
         .addr_b   (dmem_addr),
         .wdata_b  (dmem_wdata),
         .we_b     (dmem_we),
-        .funct3_b (uut.funct3),
         .rdata_b  (dmem_rdata)
     );
 

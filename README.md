@@ -1,4 +1,5 @@
 > For best viewing in VS Code, press **Ctrl + Shift + V** to open Markdown Preview.
+
 # Single-Cycle RV32I Processor
 
 A complete single-cycle RISC-V processor implementing the full **RV32I Base Integer Instruction Set** (37 instructions, excluding `ecall` and `ebreak`) written in Verilog.
@@ -11,12 +12,18 @@ A complete single-cycle RISC-V processor implementing the full **RV32I Base Inte
 2. [How to Compile and Run](#how-to-compile-and-run)
 3. [Module Reference](#module-reference)
    - [pc.v](#1-pcv--program-counter)
-   - [imm_gen.v](#2-imm_genv--immediate-generator)
-   - [register_file.v](#3-register_filev--register-file)
-   - [alu.v](#4-aluv--arithmetic-logic-unit)
-   - [memory_chip.v](#5-memory_chipv--unified-memory-chip)
-   - [control_unit.v](#6-control_unitv--control-unit)
-   - [r24115079_riscv.v](#7-r24115079_riscvv--top-module)
+   - [pc_adder.v](#2-pc_adderv--pc-adder)
+   - [imm_gen.v](#3-imm_genv--immediate-generator)
+   - [register_file.v](#4-register_filev--register-file)
+   - [alu.v](#5-aluv--arithmetic-logic-unit)
+   - [branch_comparator.v](#6-branch_comparatorv--branch-comparator)
+   - [mem_access.v](#7-mem_accessv--memory-access)
+   - [mux2.v](#8-mux2v--2-to-1-multiplexer)
+   - [mux4.v](#9-mux4v--4-to-1-multiplexer)
+   - [priority_encoder.v](#10-priority_encoderv--priority-encoder)
+   - [memory_chip.v](#11-memory_chipv--unified-memory-chip)
+   - [control_unit.v](#12-control_unitv--control-unit)
+   - [24115079_riscv.v](#13-24115079_riscvv--top-module)
 4. [Datapath Diagram](#datapath-diagram)
 5. [Supported Instructions](#supported-instructions)
 6. [Register Table](#register-table)
@@ -29,29 +36,52 @@ A complete single-cycle RISC-V processor implementing the full **RV32I Base Inte
 ## File Structure
 
 ```
-r24115079_riscv.v      ← Top module (required interface for grader)
-control_unit.v         ← Main decoder — generates all control signals
-alu.v                  ← Arithmetic Logic Unit (10 operations)
-register_file.v        ← 32 × 32-bit register file
-imm_gen.v              ← Immediate generator (all 5 RV32I formats)
-memory_chip.v          ← 16 KB unified dual-port memory chip (external to CPU)
-pc.v                   ← Program counter
+src/
+├── 24115079_riscv.v      ← Top module (required interface for grader)
+├── control_unit.v         ← Main decoder — generates all control signals
+├── alu.v                  ← Arithmetic Logic Unit (10 operations)
+├── branch_comparator.v    ← Branch condition evaluator
+├── register_file.v        ← 32 × 32-bit register file
+├── imm_gen.v              ← Immediate generator (all 5 RV32I formats)
+├── mem_access.v           ← Memory load/store handler (SB/SH/SW/LB/LH/LW/LBU/LHU)
+├── memory_chip.v          ← 16 KB unified dual-port memory chip (external to CPU)
+├── pc.v                   ← Program counter register
+├── pc_adder.v             ← Dedicated adder for PC arithmetic
+├── mux2.v                 ← Parameterised 2-to-1 multiplexer
+├── mux4.v                 ← Parameterised 4-to-1 multiplexer (built from mux2)
+└── priority_encoder.v     ← 4-to-2 priority encoder (WB and PC select)
+
+tb/
+├── test1.v        
+├── test2.v        
+├── test3.v        
+└── ...
+
+
 Encoder/
-├── rv32i_assembler.py ← RV32I two-pass assembler (Python)
-└── example.asm        ← Example assembly program
+├── rv32i_assembler.py     ← RV32I two-pass assembler (Python)
+└── example.asm            ← Example assembly program (GCD)
 ```
 
 ---
 
 ## How to Compile and Run
 
-Install [iVerilog](https://steveicarus.github.io/iverilog/), then:
+Install [iVerilog](https://steveicarus.github.io/iverilog/), then from the project root:
 
-
-```bash
-iverilog -g2012 -o sim/cpu.vvp -y . tb/testN.v
-vvp sim/cpu.vvp
+```powershell
+iverilog -g2012 -o sim/cpu.vvp ./src/*.v .\tb\test_combined.v
+vvp .\sim\cpu.vvp
 ```
+
+To run a different testbench, replace `test_combined.v` with the desired file:
+
+```powershell
+iverilog -g2012 -o sim/cpu.vvp ./src/*.v .\tb\test10.v
+vvp .\sim\cpu.vvp
+```
+
+> **Note:** All `.v` files in `src/` must be included together — the top module references all submodules.
 
 ---
 
@@ -64,7 +94,7 @@ vvp sim/cpu.vvp
 | Port | Direction | Width | Description |
 |------|-----------|-------|-------------|
 | `clk` | input | 1 | Clock |
-| `rst` | input | 1 | Synchronous reset — drives PC to 0 on posedge |
+| `rst` | input | 1 | Asynchronous reset — drives PC to 0 |
 | `next_pc` | input | 32 | Next PC value computed by top module |
 | `pc` | output | 32 | Current PC — connects to `imem_addr` |
 
@@ -73,15 +103,29 @@ vvp sim/cpu.vvp
 - On `posedge rst`: PC ← `0x00000000`
 - On `posedge clk` (rst=0): PC ← `next_pc`
 
-`next_pc` is selected by the top module from four sources in priority order:
+---
 
-```
-jalr_target  →  pc + imm (JAL)  →  pc + imm (branch, if taken)  →  pc + 4
-```
+### 2. `pc_adder.v` — PC Adder
+
+A dedicated combinational adder used for all PC arithmetic. Three instances exist in the top module:
+
+| Instance | Computes |
+|----------|----------|
+| `PC4_ADD` | `pc + 4` (normal advance) |
+| `PCIMM_ADD` | `pc + imm` (branch / JAL target) |
+| `JALR_ADD` | `rs1 + imm` (JALR target, before LSB clear) |
+
+**Ports**
+
+| Port | Direction | Width | Description |
+|------|-----------|-------|-------------|
+| `a` | input | 32 | Operand A |
+| `b` | input | 32 | Operand B |
+| `result` | output | 32 | `a + b` |
 
 ---
 
-### 2. `imm_gen.v` — Immediate Generator
+### 3. `imm_gen.v` — Immediate Generator
 
 **Ports**
 
@@ -92,7 +136,7 @@ jalr_target  →  pc + imm (JAL)  →  pc + imm (branch, if taken)  →  pc + 4
 
 **Behaviour**
 
-Decodes the immediate field based on the opcode and sign-extends to 32 bits. Covers all five RV32I immediate formats:
+Decodes the immediate field based on opcode and sign-extends to 32 bits. Covers all five RV32I immediate formats:
 
 | Format | Instructions | Bit fields used |
 |--------|-------------|-----------------|
@@ -104,7 +148,7 @@ Decodes the immediate field based on the opcode and sign-extends to 32 bits. Cov
 
 ---
 
-### 3. `register_file.v` — Register File
+### 4. `register_file.v` — Register File
 
 **Ports**
 
@@ -121,22 +165,22 @@ Decodes the immediate field based on the opcode and sign-extends to 32 bits. Cov
 
 **Behaviour**
 
-- Reads are combinational; writes are synchronous on `posedge clk`.
-- `x0` is hardwired to zero and can never be written.
-- `x2` (sp) is pre-initialised to `0x00004000` — the top of the 16 KB memory chip.
-- The register file has **no reset pin** — register values persist between test groups within a simulation. Testbenches that share a simulation must zero registers they depend on.
+- Reads are **combinational**; writes are **synchronous** on `posedge clk`.
+- `x0` is hardwired to zero — read always returns 0, writes are silently ignored.
+- `x2` (sp) is pre-initialised to `0x00001000` (top of accessible stack area).
+- No reset pin — register state persists across test groups within a simulation.
 
 **Initial register state**
 
 | Register | Initial value | Notes |
 |----------|--------------|-------|
-| x0 | 0x00000000 | Always zero, cannot be written |
-| x2 | 0x00004000 | Stack pointer (top of 16 KB memory chip) |
-| x1, x3–x31 | 0x00000000 | General purpose |
+| x0 | `0x00000000` | Always zero, cannot be written |
+| x2 | `0x00001000` | Stack pointer |
+| x1, x3–x31 | `0x00000000` | General purpose |
 
 ---
 
-### 4. `alu.v` — Arithmetic Logic Unit
+### 5. `alu.v` — Arithmetic Logic Unit
 
 **Ports**
 
@@ -146,29 +190,161 @@ Decodes the immediate field based on the opcode and sign-extends to 32 bits. Cov
 | `b` | input | 32 | Operand B |
 | `alu_control` | input | 4 | Operation select |
 | `result` | output | 32 | Computed result |
-| `zero` | output | 1 | 1 when result == 0 |
-| `lt` | output | 1 | 1 when `$signed(a) < $signed(b)` |
 
 **`alu_control` encoding**
 
 | `alu_control` | Operation | Used by |
-|--------------|-----------|---------|
+|--------------|-----------|---------| 
 | `4'b0000` | `a + b` | ADD, ADDI, LW/SW address, AUIPC |
 | `4'b0001` | `a - b` | SUB |
 | `4'b0010` | `a & b` | AND, ANDI |
 | `4'b0011` | `a \| b` | OR, ORI |
 | `4'b0100` | `a ^ b` | XOR, XORI |
 | `4'b0101` | `a << b[4:0]` | SLL, SLLI |
-| `4'b0110` | `a >> b[4:0]` | SRL, SRLI |
-| `4'b0111` | `$signed(a) >>> b[4:0]` | SRA, SRAI |
+| `4'b0110` | `a >> b[4:0]` | SRL, SRLI (logical) |
+| `4'b0111` | `$signed(a) >>> b[4:0]` | SRA, SRAI (arithmetic) |
 | `4'b1000` | `($signed(a) < $signed(b)) ? 1 : 0` | SLT, SLTI |
 | `4'b1001` | `(a < b) ? 1 : 0` | SLTU, SLTIU |
 
 ---
 
-### 5. `memory_chip.v` — Unified Memory Chip
+### 6. `branch_comparator.v` — Branch Comparator
 
-Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and data load/store share one 16 KB physical array — the same von Neumann architecture used in microcontrollers and small SoCs.
+Evaluates branch conditions independently of the ALU.
+
+**Ports**
+
+| Port | Direction | Width | Description |
+|------|-----------|-------|-------------|
+| `rs1_data` | input | 32 | First operand |
+| `rs2_data` | input | 32 | Second operand |
+| `branch` | input | 1 | 1 = instruction is a branch |
+| `branch_type` | input | 3 | `funct3` field selects condition |
+| `branch_taken` | output | 1 | 1 = branch condition true |
+
+**`branch_type` encoding** (matches `funct3`)
+
+| `branch_type` | Instruction | Condition |
+|--------------|-------------|-----------|
+| `3'b000` | BEQ | `rs1 == rs2` |
+| `3'b001` | BNE | `rs1 != rs2` |
+| `3'b100` | BLT | `$signed(rs1) < $signed(rs2)` |
+| `3'b101` | BGE | `$signed(rs1) >= $signed(rs2)` |
+| `3'b110` | BLTU | `rs1 < rs2` (unsigned) |
+| `3'b111` | BGEU | `rs1 >= rs2` (unsigned) |
+
+---
+
+### 7. `mem_access.v` — Memory Access
+
+Handles all load and store logic — byte offset calculation, read-modify-write merging for SB/SH, and sign/zero extension for loads.
+
+**Ports**
+
+| Port | Direction | Width | Description |
+|------|-----------|-------|-------------|
+| `rs2_data` | input | 32 | Data to store (from register file) |
+| `alu_result` | input | 32 | Computed memory address |
+| `dmem_rdata` | input | 32 | Word read back from data memory |
+| `funct3` | input | 3 | Load/store width selector |
+| `mem_write` | input | 1 | Store enable |
+| `dmem_addr` | output | 32 | Address to data memory |
+| `dmem_wdata` | output | 32 | Merged write data to data memory |
+| `dmem_we` | output | 1 | Write enable to data memory |
+| `load_data` | output | 32 | Sign/zero-extended load result |
+
+**Store — read-modify-write merge**
+
+`byte_offset = alu_result[1:0]` selects which byte lane to patch:
+
+```
+SB (funct3=000): splice rs2[7:0]  into correct byte of current word
+SH (funct3=001): splice rs2[15:0] into correct halfword of current word
+SW (funct3=010): pass rs2_data directly (full word replace)
+```
+
+**Load — shift and extend**
+
+```
+rdata_shifted = dmem_rdata >> (byte_offset × 8)
+  → brings target byte/halfword to [7:0]/[15:0]
+
+LB  (funct3=000): sign extend from bit 7
+LH  (funct3=001): sign extend from bit 15
+LW  (funct3=010): dmem_rdata directly
+LBU (funct3=100): zero extend from bit 7
+LHU (funct3=101): zero extend from bit 15
+```
+
+---
+
+### 8. `mux2.v` — 2-to-1 Multiplexer
+
+Parameterised width (default 32).
+
+| `sel` | Output |
+|-------|--------|
+| `0` | `in0` |
+| `1` | `in1` |
+
+---
+
+### 9. `mux4.v` — 4-to-1 Multiplexer
+
+Built from three `mux2` instances. Parameterised width (default 32).
+
+| `sel` | Output |
+|-------|--------|
+| `2'b00` | `in0` |
+| `2'b01` | `in1` |
+| `2'b10` | `in2` |
+| `2'b11` | `in3` |
+
+Two instances in the top module:
+
+| Instance | `in0` | `in1` | `in2` | `in3` |
+|----------|-------|-------|-------|-------|
+| `WB_MUX` | `alu_result` | `load_data` | `imm` (LUI) | `pc_plus4` |
+| `PC_MUX` | `pc+4` | `pc+imm` (branch) | `pc+imm` (JAL) | `jalr_target` |
+
+---
+
+### 10. `priority_encoder.v` — Priority Encoder
+
+4-input to 2-bit priority encoder. Highest-set input bit wins.
+
+```verilog
+casez (in)
+    4'b1???: out = 2'b11;
+    4'b01??: out = 2'b10;
+    4'b001?: out = 2'b01;
+    default: out = 2'b00;
+endcase
+```
+
+**WB encoder** — input `{jalr|jump, lui, mem_read, 1'b0}`:
+
+| Signal | Bit | Output | WB mux slot |
+|--------|-----|--------|-------------|
+| `jalr\|jump` | bit3 | `2'b11` | `pc_plus4` |
+| `lui` | bit2 | `2'b10` | `imm` |
+| `mem_read` | bit1 | `2'b01` | `load_data` |
+| none | — | `2'b00` | `alu_result` |
+
+**PC encoder** — input `{jalr, jump, branch_taken, 1'b0}`:
+
+| Signal | Bit | Output | PC mux slot |
+|--------|-----|--------|-------------|
+| `jalr` | bit3 | `2'b11` | `jalr_target` |
+| `jump` | bit2 | `2'b10` | `pc+imm` (JAL) |
+| `branch_taken` | bit1 | `2'b01` | `pc+imm` (branch) |
+| none | — | `2'b00` | `pc+4` |
+
+---
+
+### 11. `memory_chip.v` — Unified Memory Chip
+
+Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and data load/store share one 16 KB physical byte array.
 
 **Ports**
 
@@ -178,32 +354,31 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 | `addr_a` | input | 32 | Port A address (`imem_addr` from CPU) |
 | `data_a` | output | 32 | Port A data out (`imem_data` to CPU) |
 | `addr_b` | input | 32 | Port B address (`dmem_addr` from CPU) |
-| `wdata_b` | input | 32 | Port B write data (`dmem_wdata` from CPU) |
-| `we_b` | input | 1 | Port B write enable (`dmem_we` from CPU) |
-| `funct3_b` | input | 3 | Port B access width — tapped from `uut.funct3` |
-| `rdata_b` | output | 32 | Port B word-aligned read data (`dmem_rdata` to CPU) |
+| `wdata_b` | input | 32 | Port B write data — CPU sends pre-merged word |
+| `we_b` | input | 1 | Port B write enable |
+| `rdata_b` | output | 32 | Port B read data — always returns full word-aligned word |
 
 **Behaviour**
 
-- **Size**: 16 384 bytes (16 KB), addresses `0x0000` to `0x3FFF`.
-- **Port A**: combinational read — always returns the 32-bit word at `addr_a`.
-- **Port B writes**: synchronous on `posedge clk`. `funct3_b` selects width: `000`=SB (1 byte), `001`=SH (2 bytes), `010`=SW (4 bytes). The CPU sends a **read-modify-write merged word** on `wdata_b`; `memory_chip` extracts the correct byte lane from `wdata_b` using `addr_b[1:0]` and writes only the target byte(s).
-- **Port B reads**: combinational, returns the **word-aligned** 32-bit word containing `addr_b` (i.e. `{addr_b[31:2], 2'b00}`). The CPU then extracts the correct byte/halfword using `byte_offset = alu_result[1:0]` — exactly as a word-array testbench does. This unified approach makes the CPU compatible with **both** testbench memory styles.
-- All bytes initialised to `0x00`. Little-endian byte order.
+- **Size**: 16 384 bytes (`0x0000`–`0x3FFF`), little-endian.
+- **Port A**: combinational read — returns 32-bit word at `addr_a`.
+- **Port B writes**: synchronous on `posedge clk`. Always writes the full 32-bit pre-merged word to the word-aligned address `{addr_b[31:2], 2'b00}`. The CPU's `mem_access` module handles the read-modify-write merge for SB/SH before sending `dmem_wdata`.
+- **Port B reads**: combinational, returns the word-aligned word at `{addr_b[31:2], 2'b00}`. The CPU extracts the correct byte/halfword using `byte_offset = alu_result[1:0]`.
+- All bytes initialised to `0x00`.
 
 **Memory map**
 
 | Range | Purpose |
 |-------|---------|
-| `0x0000 – 0x0FFF` | Program area (instructions loaded by testbench) |
-| `0x1000 – 0x1FFF` | Data area (results and variables) |
-| `0x2000 – 0x3FFF` | Stack (grows downward from sp = 0x4000) |
-
-> **Why external?** Real CPUs never contain their own RAM. The processor drives address/data buses and the RAM chip responds independently. This design mirrors that — `r24115079_riscv` has no internal memory. The testbench wires `memory_chip` to both the `imem` and `dmem` buses, just like a real PCB.
+| `0x0000–0x0FFF` | Program area (instructions) |
+| `0x1000–0x1FFF` | Data area (variables / results) |
+| `0x2000–0x3FFF` | Stack (grows downward from sp = `0x1000`) |
 
 ---
 
-### 6. `control_unit.v` — Control Unit
+### 12. `control_unit.v` — Control Unit
+
+Pure combinational decoder. All outputs default to 0 at the top of `always @(*)` — no latches.
 
 **Ports**
 
@@ -215,8 +390,8 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 | `reg_write` | output | 1 | Enable register file write |
 | `mem_write` | output | 1 | Enable data memory write |
 | `mem_read` | output | 1 | Enable data memory read (selects `load_data` in WB mux) |
-| `alu_src` | output | 1 | 0 = rs2, 1 = imm into ALU B |
-| `alu_src_pc` | output | 1 | 0 = rs1, 1 = PC into ALU A (AUIPC) |
+| `alu_src_imm` | output | 1 | `0` = rs2, `1` = imm into ALU B |
+| `alu_src_pc` | output | 1 | `0` = rs1, `1` = PC into ALU A (AUIPC) |
 | `branch` | output | 1 | Instruction is a branch |
 | `jump` | output | 1 | Instruction is JAL |
 | `jalr` | output | 1 | Instruction is JALR |
@@ -225,23 +400,23 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 
 **Design notes**
 
-- All outputs default to 0 at the top of the `always @(*)` block — no latches.
-- JAL and JALR are explicitly separated (`jump` vs `jalr`) to avoid ambiguous PC mux selection.
-- SRAI uses an explicit `funct7 == 7'b0100000` check, not a catch-all `else`.
+- JAL and JALR are separated (`jump` vs `jalr`) for unambiguous PC mux selection.
+- SRAI uses an explicit `funct7 == 7'b0100000` check inside the `funct3 == 3'b101` case.
 - Unknown R-type encodings clear `reg_write` in the default branch.
+- LUI sets only `reg_write = 1` — the `lui` flag is derived in the top module from the opcode directly.
 
 ---
 
-### 7. `r24115079_riscv.v` — Top Module
+### 13. `24115079_riscv.v` — Top Module
 
-**This is the module the grader instantiates. The port list matches the assignment specification exactly and must not be changed.**
+**This is the module the grader instantiates. The port list must not be changed.**
 
 **Ports**
 
 | Port | Direction | Width | Description |
 |------|-----------|-------|-------------|
 | `clk` | input | 1 | Clock |
-| `rst` | input | 1 | Active-high reset |
+| `rst` | input | 1 | Active-high asynchronous reset |
 | `imem_addr` | output | 32 | Address sent to instruction memory |
 | `imem_data` | input | 32 | Instruction word returned by instruction memory |
 | `dmem_addr` | output | 32 | Address sent to data memory |
@@ -251,96 +426,44 @@ Models a real SRAM chip sitting **outside** the CPU. Both instruction fetch and 
 | `pc_out` | output | 32 | Current PC (debug) |
 | `reg_write_data` | output | 32 | Current write-back value (debug) |
 
-> `funct3` (`instruction[14:12]`) is an **internal wire** used for load sign/zero extension. The testbench accesses it via `uut.funct3` to drive `memory_chip`'s `funct3_b` for SB/SH/SW width selection.
+**Write-back priority**
 
-**Dual-testbench load/store design**
-
-The CPU is compatible with two different external memory models:
-
-| Style | `dmem_rdata` returned | CPU extraction |
-|---|---|---|
-| Word-array (`testls.v`) | `dmem[addr >> 2]` — word-aligned word | `rdata_shifted = dmem_rdata >> (byte_offset * 8)` |
-| `memory_chip` (`testls6.v`) | word-aligned word at `{addr[31:2],2'b0}` | same `rdata_shifted` logic ✅ |
-
-Both styles now return the same word-aligned data, so the CPU's single `rdata_shifted` extraction handles both transparently.
-
-**Store (SB / SH / SW) — read-modify-write merge**
-
-For SB and SH, the CPU splices `rs2_data` byte(s) into the correct bit lane of the current word and sends the merged 32-bit result on `dmem_wdata`:
-
-```verilog
-assign dmem_wdata_merged =
-    (funct3 == 3'b000) ?   // SB
-        (byte_offset == 2'b00 ? {dmem_rdata[31:8],  rs2[7:0]              } :
-         byte_offset == 2'b01 ? {dmem_rdata[31:16], rs2[7:0], rdata[7:0]  } :
-         byte_offset == 2'b10 ? {dmem_rdata[31:24], rs2[7:0], rdata[15:0] } :
-                                {                   rs2[7:0], rdata[23:0]  } ) :
-    (funct3 == 3'b001) ?   // SH
-        (byte_offset == 2'b00 ? {dmem_rdata[31:16], rs2[15:0]             } :
-                                {                   rs2[15:0], rdata[15:0] } ) :
-    rs2_data;              // SW — full word
+```
+(jalr | jump) → 2'b11 → pc_plus4       (return address)
+mem_read      → 2'b01 → load_data      (sign/zero-extended load)
+lui           → 2'b10 → imm            (upper immediate)
+default       → 2'b00 → alu_result     (R/I/AUIPC result)
 ```
 
-Word-array testbenches write the entire merged word directly; `memory_chip` extracts only the target byte lane from the merged word using `addr_b[1:0]`.
+**Next-PC priority**
 
-**Load (LB / LH / LW / LBU / LHU) — byte-offset extraction**
-
-```verilog
-wire [31:0] rdata_shifted = dmem_rdata >> {byte_offset, 3'b000};
-
-assign load_data =
-    (funct3 == 3'b000) ? {{24{rdata_shifted[7]}},  rdata_shifted[7:0]}  : // LB
-    (funct3 == 3'b001) ? {{16{rdata_shifted[15]}}, rdata_shifted[15:0]} : // LH
-    (funct3 == 3'b010) ? dmem_rdata                                      : // LW
-    (funct3 == 3'b100) ? {24'b0, rdata_shifted[7:0]}                     : // LBU
-    (funct3 == 3'b101) ? {16'b0, rdata_shifted[15:0]}                    : // LHU
-                         dmem_rdata;
 ```
-
-Shifting right by `byte_offset × 8` brings the target byte/halfword to `[7:0]`/`[15:0]` regardless of which memory model is connected.
-
-**Write-back mux priority (in `r24115079_riscv.v`)**
-
-```verilog
-assign reg_write_data =
-    (jalr || jump) ? pc_plus4   :   // JAL / JALR  → return address
-    mem_read       ? load_data  :   // Load        → sign/zero-extended data
-    lui            ? imm        :   // LUI         → upper immediate
-                     alu_result;    // R/I/AUIPC   → ALU output
+jalr          → 2'b11 → jalr_target    ((rs1+imm) & ~1)
+jump (JAL)    → 2'b10 → pc+imm
+branch_taken  → 2'b01 → pc+imm
+default       → 2'b00 → pc+4
 ```
 
 ---
 
 ## Datapath Diagram
 
-The diagram below maps directly to the signal names in `r24115079_riscv.v`. Blue lines carry data, red dashed lines carry control signals, purple traces show the write-back path, and green dashed lines show the clock.
+![RV32I Single-Cycle Datapath](diagrams/datapath_slide(1).svg)
 
-![RV32I Single-Cycle Datapath](diagrams/datapath.svg)
-
-**Reading the diagram**
-| Colour | Meaning |
-|--------|---------|
-| 🔵 Blue solid | Data / address bus |
-| 🟢 Green dashed | Control signal |
-| 🟣 Purple solid | Write-back path (`reg_write_data`) |
-| 🟠 Orange solid | ALU data |
-| 🔴 Red solid | Memory bus |
-| 🩵 Teal solid | `rdata_shifted` (dual-TB fix) |
-| 🔵 Blue dashed | `next_pc` feedback |
 **Key datapath decisions**
 
 - **MUX A** (`alu_src_pc`): selects `rs1_data` (normal) or `pc` (AUIPC)
-- **MUX B** (`alu_src`): selects `rs2_data` (R-type) or `imm` (I/S/U/J-type)
+- **MUX B** (`alu_src_imm`): selects `rs2_data` (R-type) or `imm` (I/S/U/J-type)
 - **next_pc MUX**: four-way priority — JALR → JAL → branch-taken → PC+4
 - **Write-back MUX**: four-way priority — pc+4 → load_data → imm (LUI) → alu_result
 - **JALR target**: `(rs1_data + imm) & ~32'b1` — LSB always cleared per spec
-- **`rdata_shifted`**: shifts `dmem_rdata` right by `byte_offset × 8` so the target byte is always at `[7:0]`, compatible with both word-array and `memory_chip` testbenches
+- **`rdata_shifted`**: shifts `dmem_rdata` right by `byte_offset × 8` so target byte is always at `[7:0]`
 
 ---
 
 ## Supported Instructions
 
-All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment).
+All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded).
 
 ### R-Type (opcode `0110011`)
 
@@ -354,7 +477,7 @@ All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment)
 | SLL  | `001` | `0000000` | rd = rs1 << rs2[4:0] |
 | SRL  | `101` | `0000000` | rd = rs1 >> rs2[4:0] (logical) |
 | SRA  | `101` | `0100000` | rd = rs1 >>> rs2[4:0] (arithmetic) |
-| SLT  | `010` | `0000000` | rd = (signed rs1 < signed rs2) ? 1 : 0 |
+| SLT  | `010` | `0000000` | rd = ($signed(rs1) < $signed(rs2)) ? 1 : 0 |
 | SLTU | `011` | `0000000` | rd = (rs1 < rs2) ? 1 : 0 |
 
 ### I-Type ALU (opcode `0010011`)
@@ -368,7 +491,7 @@ All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment)
 | SLLI  | `001` | rd = rs1 << imm[4:0] |
 | SRLI  | `101` funct7=`0000000` | rd = rs1 >> imm[4:0] |
 | SRAI  | `101` funct7=`0100000` | rd = rs1 >>> imm[4:0] |
-| SLTI  | `010` | rd = (signed rs1 < signed imm) ? 1 : 0 |
+| SLTI  | `010` | rd = ($signed(rs1) < $signed(imm)) ? 1 : 0 |
 | SLTIU | `011` | rd = (rs1 < imm) ? 1 : 0 |
 
 ### Load (opcode `0000011`) / Store (opcode `0100011`)
@@ -390,8 +513,8 @@ All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment)
 |------|--------|-----------|
 | BEQ  | `000` | rs1 == rs2 |
 | BNE  | `001` | rs1 != rs2 |
-| BLT  | `100` | signed rs1 < signed rs2 |
-| BGE  | `101` | signed rs1 >= signed rs2 |
+| BLT  | `100` | $signed(rs1) < $signed(rs2) |
+| BGE  | `101` | $signed(rs1) >= $signed(rs2) |
 | BLTU | `110` | rs1 < rs2 (unsigned) |
 | BGEU | `111` | rs1 >= rs2 (unsigned) |
 
@@ -401,63 +524,235 @@ All 37 RV32I instructions implemented (`ecall`/`ebreak` excluded per assignment)
 |-------|-----------|-----------|
 | JAL   | `1101111` | rd = PC+4 ; PC = PC + J-imm |
 | JALR  | `1100111` | rd = PC+4 ; PC = (rs1 + I-imm) & ~1 |
-| LUI   | `0110111` | rd = U-imm (upper 20 bits) |
+| LUI   | `0110111` | rd = U-imm (upper 20 bits, lower 12 zeroed) |
 | AUIPC | `0010111` | rd = PC + U-imm |
 
 ---
 
 ## Register Table
 
-| Number | ABI | Init | Role |
-|--------|-----|------|------|
+| Number | ABI Name | Initial Value | Role |
+|--------|----------|--------------|------|
 | x0 | zero | `0x00000000` | Hardwired zero |
 | x1 | ra   | `0x00000000` | Return address |
-| x2 | sp   | `0x00004000` | Stack pointer (top of 16 KB chip) |
-| x3–x4 | gp, tp | `0x00000000` | Global/thread pointer |
-| x5–x7 | t0–t2  | `0x00000000` | Temporaries |
-| x8–x9 | s0–s1  | `0x00000000` | Saved |
-| x10–x17 | a0–a7 | `0x00000000` | Arguments / return values |
-| x18–x27 | s2–s11 | `0x00000000` | Saved |
-| x28–x31 | t3–t6  | `0x00000000` | Temporaries |
+| x2 | sp   | `0x00001000` | Stack pointer |
+| x3 | gp   | `0x00000000` | Global pointer |
+| x4 | tp   | `0x00000000` | Thread pointer |
+| x5–x7 | t0–t2 | `0x00000000` | Temporaries |
+| x8–x9 | s0–s1 | `0x00000000` | Saved registers |
+| x10–x17 | a0–a7 | `0x00000000` | Function arguments / return values |
+| x18–x27 | s2–s11 | `0x00000000` | Saved registers |
+| x28–x31 | t3–t6 | `0x00000000` | Temporaries |
 
 ---
 
 ## Test Suite
 
-| File | Tests | What it covers |
-|------|-------|---------------|
-| `testls.v`  | 20 | **Load/Store — word-array style**: SW+LW baseline, SB all 4 byte offsets, SH both halfword offsets, LB/LH sign extension, LBU/LHU zero extension, LB/LBU/LH/LHU at non-zero offsets, SB→LBU and SH→LH round-trips, SB byte isolation |
-| `testls6.v` | 20 | **Load/Store — memory_chip style**: identical test cases to `testls.v` but uses `memory_chip` byte-addressed RAM; instructions placed via `write_instr`, data via `store_word/store_byte/store_half`, results checked via `read_word` |
+Two testbench styles are supported depending on how memory is modelled:
 
-**Both testbenches — all 40 checks passing.**
+### Style A — Word-Array Memory
 
-> **Compatibility note:** Both testbenches pass because `memory_chip` now returns the word-aligned word on `rdata_b`, and the CPU extracts the correct byte/halfword using `rdata_shifted = dmem_rdata >> {byte_offset, 3'b000}`. This single extraction path is correct for both memory models.
+Uses plain `reg [31:0] imem[]` and `reg [31:0] dmem[]` arrays. Instructions loaded via `imem[word_index]`, data accessed via `dmem[word_index]`. Simpler and faster.
+
+### Style B — `memory_chip` 
+
+Uses the `memory_chip` module (16 KB unified byte-addressed RAM). Instructions loaded via `write_instr(byte_addr, encoding)`, data via `store_word/store_byte/store_half`, results read via `read_word/read_byte/read_half`. Closer to real hardware.
+
 
 ---
-
+ 
 ## Writing Your Own Testbench
-
-All testbenches follow the same pattern — two modules wired together like real hardware:
-
+ 
+Two styles are supported. **Style B** (`memory_chip`) is recommended for new tests as it accurately models byte-addressed memory and is what `test10.v` / `test_combined.v` use. **Style A** (word-array) is quicker to set up and is what `test25.v` uses.
+ 
+---
+ 
+### Style A — Word-Array (Simpler)
+ 
+Memory is modelled with plain `reg [31:0]` arrays in the testbench itself. Instructions are indexed by word (`imem[i]`), data by word (`dmem[i]`). No extra module needed.
+ 
+#### Step 1 — Signals and memory arrays
+ 
+```verilog
+`timescale 1ns/1ps
+ 
+module riscv_testbench;
+ 
+    reg clk, rst;
+    wire [31:0] imem_addr, imem_data, dmem_addr, dmem_wdata, dmem_rdata;
+    wire        dmem_we;
+    wire [31:0] pc_out, reg_write_data;
+    integer passed, total, i;
+ 
+    reg [31:0] imem [0:1023];
+    reg [31:0] dmem [0:1023];
+ 
+    // Combinational reads
+    assign imem_data  = imem[imem_addr[31:2]];
+    assign dmem_rdata = dmem[dmem_addr[31:2]];
+ 
+    // Synchronous write — CPU sends pre-merged word, so this covers SB/SH/SW
+    always @(posedge clk)
+        if (dmem_we) dmem[dmem_addr[31:2]] <= dmem_wdata;
+```
+ 
+#### Step 2 — DUT instantiation
+ 
+```verilog
+    riscv_processor uut (
+        .clk(clk), .rst(rst),
+        .imem_addr(imem_addr), .imem_data(imem_data),
+        .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
+        .dmem_we(dmem_we),     .dmem_rdata(dmem_rdata),
+        .pc_out(pc_out),       .reg_write_data(reg_write_data)
+    );
+ 
+    initial begin clk = 0; forever #5 clk = ~clk; end
+```
+ 
+#### Step 3 — Infrastructure tasks
+ 
+```verilog
+    task init_memory;
+        begin
+            for (i = 0; i < 1024; i = i + 1) begin
+                imem[i] = 32'h00000013;  // fill with NOPs
+                dmem[i] = 32'h00000000;
+            end
+        end
+    endtask
+ 
+    task reset_and_run;
+        input integer cycles; integer j;
+        begin
+            rst = 1; #20; rst = 0;
+            for (j = 0; j < cycles; j = j + 1) @(posedge clk);
+        end
+    endtask
+ 
+    task check;
+        input integer tid; input [255:0] name;
+        input [31:0] got, expected;
+        begin
+            if (got === expected) begin
+                $display("  [PASS] T%0d %s", tid, name);
+                passed = passed + 1;
+            end else begin
+                $display("  [FAIL] T%0d %s  got=0x%08h exp=0x%08h", tid, name, got, expected);
+            end
+            total = total + 1;
+        end
+    endtask
+```
+ 
+#### Step 4 — Example test tasks
+ 
+**Test 1 — Selection Sort** (word-array style)
+ 
+```verilog
+task run_test1;
+    begin
+    $display("\n[TEST 1] Selection Sort  {5,3,8,1,9,2} -> {1,2,3,5,8,9}");
+    init_memory();
+ 
+    // Seed data — word index 128 = byte address 0x200
+    dmem[128] = 32'd5;
+    dmem[129] = 32'd3;
+    dmem[130] = 32'd8;
+    dmem[131] = 32'd1;
+    dmem[132] = 32'd9;
+    dmem[133] = 32'd2;
+ 
+    imem[0] = 32'h20000513;  // ADDI a0,x0,0x200   base address
+    imem[1] = 32'h00600593;  // ADDI a1,x0,6       N=6
+    imem[2] = 32'h00000293;  // ADDI t0,x0,0       i=0
+    imem[3] = 32'h00b2c463;  // BLT  t0,a1,+8      if i<N goto obody
+    imem[4] = 32'h0680006f;  // JAL  x0,+104       else done
+    // ... (inner loop, swap, i++ omitted for brevity)
+    imem[30] = 32'h0000006f; // JAL  x0,0          halt
+ 
+    reset_and_run(700);
+ 
+    check(1, "arr[0] == 1", dmem[128], 32'h00000001);
+    check(1, "arr[1] == 2", dmem[129], 32'h00000002);
+    check(1, "arr[5] == 9", dmem[133], 32'h00000009);
+    end
+endtask
+```
+ 
+**Test 2 — GCD** (word-array style)
+ 
+```verilog
+task run_test2;
+    begin
+    $display("\n[TEST 2] GCD(48,36) = 12  (Euclidean subtraction)");
+    init_memory();
+ 
+    imem[0] = 32'h03000513;  // ADDI a0,x0,48      a = 48
+    imem[1] = 32'h02400593;  // ADDI a1,x0,36      b = 36
+    imem[2] = 32'h00150463;  // BEQ  a0,a1,+8      if a==b goto done
+    imem[3] = 32'h00b54463;  // BLT  a0,a1,+8      if a<b goto sub_a
+    imem[4] = 32'h40b50533;  // SUB  a0,a0,a1      a = a-b
+    imem[5] = 32'hff9ff06f;  // JAL  x0,-8         goto loop
+    imem[6] = 32'h40a585b3;  // SUB  a1,a1,a0      b = b-a
+    imem[7] = 32'hff5ff06f;  // JAL  x0,-12        goto loop
+    imem[8] = 32'h00100337;  // LUI  t1,1           t1 = 0x1000
+    imem[9] = 32'h00a32023;  // SW   a0,0(t1)       store result
+    imem[10]= 32'h0000006f;  // JAL  x0,0           halt
+ 
+    reset_and_run(100);
+    // result stored at byte address 0x1000 = word index 1024
+    check(2, "GCD(48,36)==12", dmem[1024], 32'h0000000C);
+    end
+endtask
+```
+ 
+#### Step 5 — Main block
+ 
+```verilog
+    initial begin
+        passed = 0; total = 0;
+        run_test1();
+        run_test2();
+        // add more tasks...
+        $display("\nRESULTS: %0d/%0d passed", passed, total);
+        $finish;
+    end
+ 
+    initial begin #100000; $display("[TIMEOUT]"); $finish; end
+ 
+endmodule
+```
+ 
+> **Note:** `dmem` is indexed by word (`addr >> 2`), so byte address `0x200` = word index `128`, and `0x1000` = word index `1024`. Make sure your `dmem` array is declared large enough to cover the data region you use.
+ 
+---
+ 
+### Style B — `memory_chip` (Recommended)
+ 
+Uses the `memory_chip` module — a 16 KB unified byte-addressed RAM that sits outside the CPU, exactly as in real hardware. Instructions and data share the same physical array. All memory accesses use **byte addresses**, making SB/SH/LBU/LHU fully correct without any extra effort.
+ 
 ```
 ┌─────────────────┐   imem_addr/imem_data   ┌──────────────────────┐
 │                 │ ──────────────────────► │                      │
-│  r24115079_riscv│                         │   memory_chip        │
+│  riscv_processor│                         │   memory_chip        │
 │  (CPU chip)     │   dmem_addr/wdata/we    │   (RAM chip)         │
 │                 │ ──────────────────────► │   16 KB unified      │
 │                 │   dmem_rdata            │   Port A = imem      │
 │                 │ ◄────────────────────── │   Port B = dmem      │
 └─────────────────┘                         └──────────────────────┘
 ```
-
-### Step 1 — Module header and memory helpers
-
+ 
+#### Step 1 — Module header and memory helpers
+ 
+All reads and writes go through helper functions/tasks that directly access `mem_chip.mem[]`.
+ 
 ```verilog
 `timescale 1ns/1ps
-
+ 
 module riscv_testbench;
-
-    // --- memory read helpers -------------------------------------------
+ 
+    // --- Read helpers (combinational, used in check()) ---
     function [31:0] read_word;
         input integer addr;
         begin
@@ -465,25 +760,22 @@ module riscv_testbench;
                           mem_chip.mem[addr+1], mem_chip.mem[addr] };
         end
     endfunction
-
+ 
     function [15:0] read_half;
         input integer addr;
         begin
             read_half = { mem_chip.mem[addr+1], mem_chip.mem[addr] };
         end
     endfunction
-
+ 
     function [7:0] read_byte;
         input integer addr;
-        begin
-            read_byte = mem_chip.mem[addr];
-        end
+        begin read_byte = mem_chip.mem[addr]; end
     endfunction
-
-    // --- memory write helpers ------------------------------------------
+ 
+    // --- Write helpers (used to seed data before reset) ---
     task store_word;
-        input integer addr;
-        input [31:0]  value;
+        input integer addr; input [31:0] value;
         begin
             mem_chip.mem[addr]   = value[7:0];
             mem_chip.mem[addr+1] = value[15:8];
@@ -491,28 +783,23 @@ module riscv_testbench;
             mem_chip.mem[addr+3] = value[31:24];
         end
     endtask
-
+ 
     task store_half;
-        input integer addr;
-        input [15:0]  value;
+        input integer addr; input [15:0] value;
         begin
             mem_chip.mem[addr]   = value[7:0];
             mem_chip.mem[addr+1] = value[15:8];
         end
     endtask
-
+ 
     task store_byte;
-        input integer addr;
-        input [7:0]   value;
-        begin
-            mem_chip.mem[addr] = value;
-        end
+        input integer addr; input [7:0] value;
+        begin mem_chip.mem[addr] = value; end
     endtask
-
-    // Write a 32-bit instruction at a byte address
+ 
+    // --- Instruction loader (little-endian, by byte address) ---
     task write_instr;
-        input integer byte_addr;
-        input [31:0]  instr;
+        input integer byte_addr; input [31:0] instr;
         begin
             mem_chip.mem[byte_addr]   = instr[7:0];
             mem_chip.mem[byte_addr+1] = instr[15:8];
@@ -521,179 +808,159 @@ module riscv_testbench;
         end
     endtask
 ```
-
-### Step 2 — Signals, DUT, and memory_chip instantiation
-
+ 
+#### Step 2 — Signals, DUT, and memory_chip
+ 
 ```verilog
-    // --- signals -------------------------------------------------------
-    reg clk;
-    reg rst;
-
-    wire [31:0] imem_addr;
-    wire [31:0] imem_data;
-    wire [31:0] dmem_addr;
-    wire [31:0] dmem_wdata;
+    reg clk, rst;
+    wire [31:0] imem_addr, imem_data, dmem_addr, dmem_wdata, dmem_rdata;
     wire        dmem_we;
-    wire [31:0] dmem_rdata;
-    wire [31:0] pc_out;
-    wire [31:0] reg_write_data;
-
-    integer test_num;
-    integer passed_tests;
-    integer total_tests;
-    integer i;
-
-    // --- CPU -----------------------------------------------------------
-    r24115079_riscv uut (
-        .clk           (clk),
-        .rst           (rst),
-        .imem_addr     (imem_addr),
-        .imem_data     (imem_data),
-        .dmem_addr     (dmem_addr),
-        .dmem_wdata    (dmem_wdata),
-        .dmem_we       (dmem_we),
-        .dmem_rdata    (dmem_rdata),
-        .pc_out        (pc_out),
-        .reg_write_data(reg_write_data)
+    wire [31:0] pc_out, reg_write_data;
+    integer passed, total, i;
+ 
+    riscv_processor uut (
+        .clk(clk), .rst(rst),
+        .imem_addr(imem_addr), .imem_data(imem_data),
+        .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
+        .dmem_we(dmem_we),     .dmem_rdata(dmem_rdata),
+        .pc_out(pc_out),       .reg_write_data(reg_write_data)
     );
-
-    // --- RAM chip (funct3 tapped via uut.funct3 for SB/SH/SW width) ---
+ 
     memory_chip mem_chip (
-        .clk      (clk),
-        .addr_a   (imem_addr),
-        .data_a   (imem_data),
-        .addr_b   (dmem_addr),
-        .wdata_b  (dmem_wdata),
-        .we_b     (dmem_we),
-        .funct3_b (uut.funct3),
-        .rdata_b  (dmem_rdata)
+        .clk(clk),
+        .addr_a(imem_addr), .data_a(imem_data),
+        .addr_b(dmem_addr), .wdata_b(dmem_wdata),
+        .we_b(dmem_we),     .rdata_b(dmem_rdata)
     );
-
-    // --- clock (own initial block, runs independently) ----------------
-    initial begin
-        clk = 0;
-        forever #5 clk = ~clk;
-    end
+ 
+    initial begin clk = 0; forever #5 clk = ~clk; end
 ```
-
-### Step 3 — Infrastructure tasks
-
+ 
+#### Step 3 — Infrastructure tasks
+ 
 ```verilog
-    // Fill 0x0000-0x0FFF with NOPs so stray PC fetches are harmless
-    task init_memory;
+    task init_imem;
         begin
+            // Fill the entire program area (0x0000–0x0FFF) with NOPs
             for (i = 0; i < 4096; i = i + 4)
                 store_word(i, 32'h00000013);
         end
     endtask
-
-    // Assert rst for 2 cycles, then run for 'cycles' rising clock edges
+ 
     task reset_and_run;
-        input integer cycles;
-        integer j;
+        input integer cycles; integer j;
         begin
-            rst = 1;
-            #20;
-            rst = 0;
-            for (j = 0; j < cycles; j = j + 1)
-                @(posedge clk);
+            rst = 1; #20; rst = 0;
+            for (j = 0; j < cycles; j = j + 1) @(posedge clk);
+        end
+    endtask
+ 
+    task check;
+        input integer tid; input [255:0] name;
+        input [31:0] got, expected;
+        begin
+            if (got === expected) begin
+                $display("  [PASS] T%0d %s", tid, name);
+                passed = passed + 1;
+            end else begin
+                $display("  [FAIL] T%0d %s  got=0x%08h exp=0x%08h", tid, name, got, expected);
+            end
+            total = total + 1;
         end
     endtask
 ```
-
-### Step 4 — Test tasks
-
-Each task follows this exact pattern — `test_num++` and `$display` first, then `init_memory()`, then instructions, then `reset_and_run`, then the check, then `total_tests++` at the very end:
-
+ 
+#### Step 4 — Example test tasks
+ 
+**Test 1 — Selection Sort** (memory_chip style)
+ 
 ```verilog
-// LUI x31,1 sets x31=0x1000 as data base — keeps results out of code area
-task run_test_1;
-begin
-    test_num++;
-    $display("\n[TEST %0d] ADD and SW", test_num);
-    init_memory();
-
-    write_instr( 0, 32'h00001FB7); // LUI  x31, 1      -> x31 = 0x1000
-    write_instr( 4, 32'h00700093); // ADDI x1, x0, 7
-    write_instr( 8, 32'h00300113); // ADDI x2, x0, 3
-    write_instr(12, 32'h002081B3); // ADD  x3, x1, x2  -> x3 = 10
-    write_instr(16, 32'h003FA023); // SW   x3, 0(x31)  -> mem[0x1000] = 10
-    write_instr(20, 32'h0000006F); // JAL  x0, 0       (halt)
-
-    reset_and_run(15);
-
-    if (read_word(32'h1000) == 10) begin
-        $display("PASSED");
-        passed_tests++;
-    end else begin
-        $display("FAILED: got=%0d exp=10", read_word(32'h1000));
+task run_test1;
+    begin
+    $display("\n[TEST 1] Selection Sort  {5,3,8,1,9,2} -> {1,2,3,5,8,9}");
+    init_imem();
+ 
+    // Seed data at byte address 0x200
+    store_word(32'h200, 32'd5);
+    store_word(32'h204, 32'd3);
+    store_word(32'h208, 32'd8);
+    store_word(32'h20C, 32'd1);
+    store_word(32'h210, 32'd9);
+    store_word(32'h214, 32'd2);
+ 
+    write_instr(  0, 32'h20000513); // ADDI a0,x0,0x200   base address
+    write_instr(  4, 32'h00600593); // ADDI a1,x0,6       N=6
+    write_instr(  8, 32'h00000293); // ADDI t0,x0,0       i=0
+    write_instr( 12, 32'h00b2c463); // BLT  t0,a1,+8      if i<N goto obody
+    write_instr( 16, 32'h0680006f); // JAL  x0,+104       else done
+    // ... (inner loop, swap, i++ omitted for brevity)
+    write_instr(120, 32'h0000006f); // JAL  x0,0          halt
+ 
+    reset_and_run(700);
+ 
+    check(1, "arr[0] == 1", read_word(32'h200), 32'h00000001);
+    check(1, "arr[1] == 2", read_word(32'h204), 32'h00000002);
+    check(1, "arr[5] == 9", read_word(32'h214), 32'h00000009);
     end
-    total_tests++;
-end
 endtask
 ```
-
-> **Note:** `total_tests++` goes at the **end** of the task, after the pass/fail check — not at the top.
-
-### Step 5 — Main `initial` block and closing `endmodule`
-
-After all task definitions, add the main `initial` block that calls them and prints the summary. The clock block is already running in parallel.
-
+ 
+**Test 2 — GCD** (memory_chip style)
+ 
 ```verilog
-    // Main test sequence
+task run_test2;
+    begin
+    $display("\n[TEST 2] GCD(48,36) = 12  (Euclidean subtraction)");
+    init_imem();
+ 
+    write_instr(  0, 32'h03000513); // ADDI a0,x0,48      a = 48
+    write_instr(  4, 32'h02400593); // ADDI a1,x0,36      b = 36
+    write_instr(  8, 32'h00150463); // BEQ  a0,a1,+8      if a==b goto done
+    write_instr( 12, 32'h00b54463); // BLT  a0,a1,+8      if a<b goto sub_a
+    write_instr( 16, 32'h40b50533); // SUB  a0,a0,a1      a = a-b
+    write_instr( 20, 32'hff9ff06f); // JAL  x0,-8         goto loop
+    write_instr( 24, 32'h40a585b3); // SUB  a1,a1,a0      b = b-a
+    write_instr( 28, 32'hff5ff06f); // JAL  x0,-12        goto loop
+    write_instr( 32, 32'h00100337); // LUI  t1,1           t1 = 0x1000
+    write_instr( 36, 32'h00a32023); // SW   a0,0(t1)       store result
+    write_instr( 40, 32'h0000006f); // JAL  x0,0           halt
+ 
+    reset_and_run(100);
+    check(2, "GCD(48,36)==12", read_word(32'h1000), 32'h0000000C);
+    end
+endtask
+```
+ 
+#### Step 5 — Main block
+ 
+```verilog
     initial begin
-        $display("========================================");
-        $display("RISC-V Processor Testbench");
-        $display("========================================");
-
-        test_num     = 0;
-        passed_tests = 0;
-        total_tests  = 0;
-
-        run_test_1();
-        run_test_2();
-        // ... add more tasks here
-
-        $display("\n========================================");
-        $display("TEST SUMMARY");
-        $display("========================================");
-        $display("Passed: %0d/%0d tests", passed_tests, total_tests);
-        if (passed_tests == total_tests) begin
-            $display("*** ALL TESTS PASSED ***");
-        end else begin
-            $display("*** SOME TESTS FAILED ***");
-        end
-        $display("========================================\n");
-
+        passed = 0; total = 0;
+        run_test1();
+        run_test2();
+        // add more tasks...
+        $display("\nRESULTS: %0d/%0d passed", passed, total);
         $finish;
     end
-
-    // Safety timeout — fires if any JAL x0,0 loop runs the sim forever
-    initial begin
-        #100000;
-        $display("\n[ERROR] Simulation timeout");
-        $finish;
-    end
-
+ 
+    initial begin #100000; $display("[TIMEOUT]"); $finish; end
+ 
 endmodule
 ```
-
-The clock `initial` block, the main sequence block, and the timeout block all run in parallel. The timeout fires unconditionally after 100 µs as a safety net.
-
+ 
+> **Note:** All addresses are **byte addresses**. The memory map is `0x0000–0x0FFF` for instructions, `0x1000–0x1FFF` for data, and `0x2000–0x3FFF` for the stack. Use `init_imem()` at the start of each test to clear the program area back to NOPs so earlier tests don't bleed into the next.
+ 
 ---
-
----
-
 ## Encoder / Assembler
 
-The `Encoder/` folder contains a Python-based **RV32I two-pass assembler** that reads a `.asm` file and outputs encoded machine code.
+The `Encoder/` folder contains a Python-based **RV32I two-pass assembler**.
 
 ### Files
 
 | File | Description |
 |------|-------------|
 | `rv32i_assembler.py` | Full RV32I assembler — encodes all 37 instructions |
-| `example.asm` | Example assembly program (sum 1+2+3+4+5) |
+| `example.asm` | Example assembly program (GCD of 48 and 36) |
 
 ### Usage
 
@@ -704,7 +971,7 @@ python rv32i_assembler.py program.asm
 # Verilog imem[] format (paste directly into testbench)
 python rv32i_assembler.py program.asm --verilog
 
-# Binary bit-field format (for debugging)
+# Binary bit-field format (for debugging encoding)
 python rv32i_assembler.py program.asm --binary
 
 # Bare hex only (one 8-digit value per line)
@@ -716,8 +983,6 @@ python rv32i_assembler.py program.asm -o output.hex
 
 ### Supported Instructions
 
-All 37 RV32I instructions plus common pseudo-instructions:
-
 | Type | Instructions |
 |------|-------------|
 | R | `ADD` `SUB` `AND` `OR` `XOR` `SLL` `SRL` `SRA` `SLT` `SLTU` |
@@ -728,58 +993,43 @@ All 37 RV32I instructions plus common pseudo-instructions:
 | J | `JAL` |
 | Pseudo | `NOP` `MV` `LI` `RET` `J` `CALL` `BEQZ` `BNEZ` `SEQZ` `SNEZ` `NOT` `NEG` `HALT` |
 
-### Directives Supported
+### Directives
 
 | Directive | Description |
 |-----------|-------------|
 | `.equ NAME, VALUE` | Define a constant |
 | `.text` / `.code` | Switch to instruction section (default) |
 | `.data` | Switch to data section |
-| `.main` / `.globl` | Ignored (entry-point marker) |
 | `.org ADDR` | Set current address |
 | `.align N` | Align to 2^N bytes |
 | `.word VAL, ...` | Emit 32-bit word(s) |
 | `.half VAL, ...` | Emit 16-bit halfword(s) |
 | `.byte VAL, ...` | Emit 8-bit byte(s) |
 | `.space N` | Emit N zero bytes |
-| `.ascii "..."` | Emit ASCII string (no null) |
+| `.ascii "..."` | Emit ASCII string (no null terminator) |
 | `.asciiz "..."` | Emit null-terminated ASCII string |
 
-### Example
+### Example (`example.asm`)
 
 ```asm
-.equ LIMIT, 6
-
-    addi  x1, x0, 0       # sum = 0
-    addi  x2, x0, 1       # i = 1
-    addi  x3, x0, LIMIT   # limit = 6
-loop:
-    add   x1, x1, x2      # sum += i
-    addi  x2, x2, 1       # i++
-    blt   x2, x3, loop    # if i < limit goto loop
-    sw    x1, 0(x0)        # store result
-halt:
-    j     halt
-```
-
-Output (`--verilog`):
-```verilog
-imem[  0] = 32'h00000093;  // addi  x1, x0, 0
-imem[  1] = 32'h00100113;  // addi  x2, x0, 1
-imem[  2] = 32'h00600193;  // addi  x3, x0, 6
-imem[  3] = 32'h002080B3;  // add   x1, x1, x2
-imem[  4] = 32'h00110113;  // addi  x2, x2, 1
-imem[  5] = 32'hFE314CE3;  // blt   x2, x3, loop
-imem[  6] = 32'h00102023;  // sw    x1, 0(x0)
-imem[  7] = 32'h0000006F;  // j     halt
+; GCD(48, 36) using Euclidean subtraction
+ADDI x1, x0, 48     ; a = 48
+ADDI x2, x0, 36     ; b = 36
+BEQ  x1, x2, +20    ; if a==b goto done
+BLT  x1, x2, +12    ; if a<b goto sub_a
+SUB  x1, x1, x2     ; a = a-b
+JAL  x0, -12         ; goto loop
+SUB  x2, x2, x1     ; b = b-a
+JAL  x0, -20         ; goto loop
+LUI  x5, 1           ; x5 = 0x1000
+SW   x1, 0(x5)       ; store result
+JAL  x0, 0           ; halt
 ```
 
 ### Register Names
 
-Both ABI names (`a0`, `sp`, `ra`, `t0` ...) and numeric names (`x0`–`x31`) are accepted everywhere.
+Both ABI names (`a0`, `sp`, `ra`, `t0`...) and numeric names (`x0`–`x31`) are accepted everywhere.
 
 ### Number Formats
 
 Immediates accept decimal (`42`), hex (`0x2A`), and binary (`0b101010`).
-
----

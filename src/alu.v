@@ -2,9 +2,7 @@ module alu(
     input      [31:0] a,
     input      [31:0] b,
     input      [3:0]  alu_control,
-    output reg [31:0] result,
-    output            zero,
-    output            lt
+    output reg [31:0] result
 );
 
 always @(*) begin
@@ -18,14 +16,12 @@ always @(*) begin
         4'b0110: result = a >> b[4:0];                    // SRL / SRLI
         4'b0111: result = $signed(a) >>> b[4:0];          // SRA / SRAI  (msb-extends)
         4'b1000: result = ($signed(a) < $signed(b))       // SLT / SLTI
-                          ? 32'd1 : 32'd0;
+                          ? 32'd1 : 32'd0;  
         4'b1001: result = (a < b)                         // SLTU / SLTIU  (zero-extends)
                           ? 32'd1 : 32'd0;
         default: result = 32'b0;
     endcase
 end
 
-assign zero = (result == 32'b0);
-assign lt   = ($signed(a) < $signed(b));
 
 endmodule

@@ -1,0 +1,364 @@
+<svg width="2200" height="900" viewBox="0 0 2200 900"
+     xmlns="http://www.w3.org/2000/svg"
+     font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+     font-size="12">
+<defs>
+  <marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#60a5fa" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#fb923c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#c084fc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#f87171" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+  <marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+
+<!-- BACKGROUND -->
+<rect width="2200" height="900" fill="#0f172a"/>
+
+<!-- TITLE -->
+<text x="1100" y="38" text-anchor="middle" font-size="20" font-weight="bold" fill="#f1f5f9">RV32I Single-Cycle Datapath  —  24115079_riscv.v</text>
+<text x="1100" y="58" text-anchor="middle" font-size="11" fill="#475569">single-cycle · 16 KB unified memory_chip · horizontal slide-style</text>
+
+<!--
+  COMPONENT CENTRES (no overlaps guaranteed):
+  PC        : x=100..210   cy=360
+  IMEM      : x=280..420   cy=360
+  REGFILE   : x=490..660   cy=340
+  BRCOMP    : x=490..660   cy=550
+  MUXA      : x=720..760   cy=310
+  MUXB      : x=720..760   cy=390
+  ALU       : x=800..900   cy=350
+  DMEM      : x=1020..1220 cy=340
+  WBMUX     : x=1320..1370 cy=330
+  PCMUX     : x=1500..1550 cy=380
+
+  HORIZONTAL RAILS (y values, no component crosses these):
+  y=100  → pc+4 purple dashed rail
+  y=130  → DataW red dashed rail
+  y=160  → wb purple dashed rail (writeback to RegFile)
+  y=650  → Imm[31:0] green bus from ctrl
+  y=700  → branch_taken route
+  y=730  → alu_target route
+  y=760  → next_pc feedback
+  y=800  → ctrl bar top
+-->
+
+<!-- ════════════════════════════════════════
+     CONTROL BAR  y=800..870
+     ════════════════════════════════════════ -->
+<rect x="60" y="800" width="2080" height="80" rx="8" fill="#0a1f0f" stroke="#4ade80" stroke-width="1.5"/>
+<text x="1100" y="820" text-anchor="middle" font-size="13" font-weight="bold" fill="#4ade80">Control Logic  —  control_unit.v  ·  imm_gen.v</text>
+<text x="155"  y="845" text-anchor="middle" font-size="11" fill="#86efac">PCSel</text>
+<text x="340"  y="845" text-anchor="middle" font-size="11" fill="#86efac">ImmSel</text>
+<text x="520"  y="845" text-anchor="middle" font-size="11" fill="#86efac">RegWEn</text>
+<text x="700"  y="845" text-anchor="middle" font-size="11" fill="#86efac">ASel</text>
+<text x="800"  y="845" text-anchor="middle" font-size="11" fill="#86efac">BSel</text>
+<text x="940"  y="845" text-anchor="middle" font-size="11" fill="#86efac">BrEq · BrLT · BrUn</text>
+<text x="1130" y="845" text-anchor="middle" font-size="11" fill="#86efac">ALUSel</text>
+<text x="1350" y="845" text-anchor="middle" font-size="11" fill="#86efac">MemRW</text>
+<text x="1560" y="845" text-anchor="middle" font-size="11" fill="#86efac">WBSel</text>
+<text x="1100" y="868" text-anchor="middle" font-size="10" fill="#4ade80">Inst[31:0]  ·  opcode[6:0]  ·  funct3[2:0]  ·  funct7[6:0]</text>
+
+<!-- ════════════════════════════════════════
+     1.  PC   x=100..210   cy=360
+     ════════════════════════════════════════ -->
+<rect x="100" y="295" width="110" height="130" rx="7" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+<text x="155" y="345" text-anchor="middle" font-weight="bold" font-size="18" fill="#bfdbfe">PC</text>
+<text x="155" y="368" text-anchor="middle" font-size="11" fill="#93c5fd">pc.v</text>
+<text x="155" y="386" text-anchor="middle" font-size="10" fill="#64748b">clk · rst</text>
+
+<!-- +4 adder -->
+<rect x="108" y="220" width="94" height="56" rx="5" fill="#1e293b" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="155" y="244" text-anchor="middle" font-size="13" font-weight="bold" fill="#93c5fd">+4</text>
+<text x="155" y="262" text-anchor="middle" font-size="10" fill="#64748b">Add</text>
+<!-- PC top → +4 bottom -->
+<line x1="155" y1="295" x2="155" y2="278" stroke="#60a5fa" stroke-width="2" marker-end="url(#ab)"/>
+<!-- +4 right exit → rail y=100 -->
+<line x1="202" y1="248" x2="217" y2="248" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ab)"/>
+<line x1="220" y1="248" x2="220" y2="103" stroke="#c084fc" stroke-width="1.5" marker-end="url(#ap)"/>
+<!-- pc+4 rail y=100: from x=220 rightward to x=1860 -->
+<line x1="220" y1="100" x2="1860" y2="100" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="6 3"/>
+<text x="1040" y="90" text-anchor="middle" font-size="10" fill="#c084fc">pc+4  (return address  JAL / JALR)</text>
+<circle cx="220" cy="100" r="4" fill="#c084fc"/>
+
+<!-- PCSel ctrl vertical from bar -->
+<line x1="155" y1="800" x2="155" y2="425" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- PC right → IMEM addr -->
+<line x1="210" y1="345" x2="278" y2="345" stroke="#60a5fa" stroke-width="2" marker-end="url(#ab)"/>
+<text x="244" y="336" text-anchor="middle" font-size="10" fill="#60a5fa">imem_addr</text>
+
+<!-- ════════════════════════════════════════
+     2.  IMEM   x=280..420   cy=360
+     ════════════════════════════════════════ -->
+<rect x="280" y="280" width="140" height="160" rx="7" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+<text x="350" y="328" text-anchor="middle" font-weight="bold" font-size="15" fill="#bfdbfe">IMEM</text>
+<text x="350" y="348" text-anchor="middle" font-size="11" fill="#93c5fd">Port A</text>
+<text x="350" y="366" text-anchor="middle" font-size="10" fill="#64748b">memory_chip</text>
+<text x="350" y="382" text-anchor="middle" font-size="10" fill="#64748b">combinational</text>
+<text x="350" y="398" text-anchor="middle" font-size="10" fill="#64748b">word-aligned read</text>
+
+<!-- Inst bus straight down from IMEM to ctrl bar -->
+<line x1="350" y1="440" x2="350" y2="800" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="363" y="640" font-size="10" fill="#4ade80" transform="rotate(90,363,640)">Inst[31:0]</text>
+
+<!-- IMEM → RegFile (imem_data) -->
+<line x1="420" y1="330" x2="488" y2="330" stroke="#4ade80" stroke-width="2" marker-end="url(#ag)"/>
+<text x="454" y="320" text-anchor="middle" font-size="10" fill="#4ade80">imem_data</text>
+
+<!-- ════════════════════════════════════════
+     3.  REGISTER FILE   x=490..660   cy=340
+     ════════════════════════════════════════ -->
+<rect x="490" y="260" width="170" height="200" rx="7" fill="#2d1b4e" stroke="#c084fc" stroke-width="2"/>
+<text x="575" y="295" text-anchor="middle" font-weight="bold" font-size="15" fill="#e9d5ff">Reg [ ]</text>
+<text x="575" y="315" text-anchor="middle" font-size="11" fill="#d8b4fe">register_file.v</text>
+<text x="575" y="333" text-anchor="middle" font-size="10" fill="#d8b4fe">32 × 32-bit</text>
+<text x="500" y="355" font-size="10" fill="#d8b4fe">AddrA = rs1</text>
+<text x="500" y="373" font-size="10" fill="#d8b4fe">AddrB = rs2</text>
+<text x="500" y="391" font-size="10" fill="#d8b4fe">AddrD = rd</text>
+<text x="500" y="409" font-size="10" fill="#94a3b8">x0=0  sp=0x4000</text>
+<text x="500" y="426" font-size="10" fill="#94a3b8">no reset pin</text>
+<text x="500" y="444" font-size="10" fill="#94a3b8">clk</text>
+
+<!-- RegWEn ctrl -->
+<line x1="520" y1="800" x2="520" y2="460" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- DataA (rs1_data) → MUX A  at y=310 -->
+<line x1="660" y1="310" x2="718" y2="310" stroke="#c084fc" stroke-width="2" marker-end="url(#ap)"/>
+<text x="689" y="300" text-anchor="middle" font-size="10" fill="#c084fc">DataA</text>
+
+<!-- DataB (rs2_data) → MUX B  at y=390 -->
+<line x1="660" y1="390" x2="718" y2="390" stroke="#c084fc" stroke-width="2" marker-end="url(#ap)"/>
+<text x="689" y="380" text-anchor="middle" font-size="10" fill="#c084fc">DataB</text>
+
+<!-- ════════════════════════════════════════
+     4.  BRANCH COMPARATOR  x=490..660  y=520..610
+     ════════════════════════════════════════ -->
+<rect x="490" y="520" width="170" height="80" rx="7" fill="#1e3a5f" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="575" y="550" text-anchor="middle" font-weight="bold" font-size="13" fill="#bfdbfe">Branch</text>
+<text x="575" y="569" text-anchor="middle" font-size="12" fill="#93c5fd">Comparator</text>
+<text x="575" y="587" text-anchor="middle" font-size="10" fill="#64748b">BrEq · BrLT · BrUn</text>
+
+<!-- rs1 tap → BrComp: exit RegFile left side at y=350, go left x=470, down, into BrComp -->
+<circle cx="510" cy="350" r="4" fill="#c084fc"/>
+<path d="M510 350 L470 350 L470 560 L488 560" fill="none" stroke="#c084fc" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ap)"/>
+
+<!-- rs2 tap → BrComp: exit RegFile left side at y=390, go left x=478, down, into BrComp -->
+<circle cx="510" cy="390" r="4" fill="#c084fc"/>
+<path d="M510 390 L478 390 L478 575 L488 575" fill="none" stroke="#c084fc" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ap)"/>
+
+<!-- BrUn ctrl from bar -->
+<line x1="940" y1="800" x2="940" y2="630" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M940 630 L575 630 L575 600" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- branch_taken: BrComp right → route right at y=700 to PC-MUX -->
+<line x1="660" y1="560" x2="1490" y2="560" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ab)"/>
+<text x="1060" y="550" text-anchor="middle" font-size="10" fill="#60a5fa">branch_taken</text>
+
+<!-- ════════════════════════════════════════
+     5.  MUX A  (ASel)   x=720..760  y=285..340
+     ════════════════════════════════════════ -->
+<!-- trapezoid: left edge tall, right edge short, pointing right -->
+<polygon points="720,285 720,340 760,328 760,297" fill="#3b2500" stroke="#fb923c" stroke-width="2"/>
+<text x="736" y="316" text-anchor="middle" font-size="11" font-weight="bold" fill="#fed7aa">A</text>
+<!-- port labels outside left of trapezoid -->
+<text x="680" y="294" font-size="10" fill="#60a5fa">1 pc</text>
+<text x="680" y="337" font-size="10" fill="#c084fc">0 rs1</text>
+
+<!-- ASel ctrl -->
+<line x1="700" y1="800" x2="700" y2="666" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M700 666 L740 666 L740 340" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- pc → MUX A port 1: drop from rail y=100 at x=740 -->
+<line x1="740" y1="100" x2="740" y2="285" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ab)"/>
+<circle cx="740" cy="100" r="4" fill="#60a5fa"/>
+<text x="752" y="195" font-size="10" fill="#60a5fa">pc</text>
+
+<!-- MUX A output → ALU in1 -->
+<line x1="760" y1="312" x2="798" y2="312" stroke="#fb923c" stroke-width="2" marker-end="url(#ao)"/>
+
+<!-- ════════════════════════════════════════
+     6.  MUX B  (BSel)   x=720..760  y=365..420
+     ════════════════════════════════════════ -->
+<polygon points="720,365 720,420 760,408 760,377" fill="#3b2500" stroke="#fb923c" stroke-width="2"/>
+<text x="736" y="395" text-anchor="middle" font-size="11" font-weight="bold" fill="#fed7aa">B</text>
+<text x="680" y="374" font-size="10" fill="#4ade80">1 imm</text>
+<text x="680" y="417" font-size="10" fill="#c084fc">0 rs2</text>
+
+<!-- BSel ctrl -->
+<line x1="800" y1="800" x2="800" y2="680" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M800 680 L740 680 L740 420" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- Imm → MUX B port 1: comes from ctrl bar area, horizontal at y=650 -->
+<line x1="340" y1="800" x2="340" y2="650" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<line x1="340" y1="650" x2="718" y2="650" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<line x1="718" y1="650" x2="718" y2="393" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+<text x="530" y="642" text-anchor="middle" font-size="10" fill="#4ade80">Imm[31:0]  (imm_gen.v)</text>
+
+<!-- MUX B output → ALU in2 -->
+<line x1="760" y1="392" x2="798" y2="392" stroke="#fb923c" stroke-width="2" marker-end="url(#ao)"/>
+
+<!-- ════════════════════════════════════════
+     7.  ALU  (hexagon polygon)  x=800..920  cy=350
+     ════════════════════════════════════════ -->
+<polygon points="800,285 800,420 825,436 870,420 870,285 845,269" fill="#3b2500" stroke="#fb923c" stroke-width="2.5"/>
+<text x="835" y="342" text-anchor="middle" font-weight="bold" font-size="17" fill="#fed7aa">ALU</text>
+<text x="835" y="362" text-anchor="middle" font-size="11" fill="#fdba74">alu.v</text>
+<text x="835" y="380" text-anchor="middle" font-size="10" fill="#fdba74">10 operations</text>
+<text x="835" y="398" text-anchor="middle" font-size="10" fill="#fdba74">alu_result</text>
+
+<!-- ALUSel ctrl -->
+<line x1="1130" y1="800" x2="1130" y2="693" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M1130 693 L835 693 L835 436" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- alu_result → DMEM addr: straight right from ALU at y=352 -->
+<line x1="870" y1="352" x2="1018" y2="352" stroke="#fb923c" stroke-width="2" marker-end="url(#ao)"/>
+<text x="944" y="342" text-anchor="middle" font-size="10" fill="#fb923c">dmem_addr</text>
+<!-- tap dot on alu_result wire -->
+<circle cx="870" cy="352" r="4" fill="#fb923c"/>
+
+<!-- ════════════════════════════════════════
+     8.  DMEM   x=1020..1220  cy=340
+     ════════════════════════════════════════ -->
+<rect x="1020" y="270" width="200" height="200" rx="7" fill="#3b0f0f" stroke="#f87171" stroke-width="2"/>
+<text x="1120" y="308" text-anchor="middle" font-weight="bold" font-size="15" fill="#fecaca">DMEM</text>
+<text x="1120" y="328" text-anchor="middle" font-size="11" fill="#fca5a5">Port B  ·  memory_chip</text>
+<text x="1030" y="352" font-size="10" fill="#fca5a5">addr  = alu_result</text>
+<text x="1030" y="370" font-size="10" fill="#fca5a5">DataW = dmem_wdata</text>
+<text x="1030" y="388" font-size="10" fill="#fca5a5">DataR = dmem_rdata</text>
+<text x="1030" y="408" font-size="10" fill="#94a3b8">SB SH SW  sync write</text>
+<text x="1030" y="426" font-size="10" fill="#94a3b8">LB LH LW LBU LHU</text>
+<text x="1030" y="444" font-size="10" fill="#94a3b8">word-aligned read</text>
+
+<!-- MemRW ctrl -->
+<line x1="1350" y1="800" x2="1350" y2="712" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M1350 712 L1120 712 L1120 470" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- DataW rail: from DataB tap at y=390, route UP to rail y=130, across to DMEM, drop -->
+<!-- DataB tap -->
+<circle cx="660" cy="390" r="4" fill="#f87171"/>
+<path d="M660 390 L670 390 L670 130 L1120 130 L1120 270" fill="none" stroke="#f87171" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#ar)"/>
+<text x="890" y="120" text-anchor="middle" font-size="10" fill="#f87171">DataW = dmem_wdata  (rs2 merged for SB / SH)</text>
+
+<!-- DataR exits DMEM right, routes to rdata_shifted box -->
+<path d="M1220 388 L1320 388 L1320 519 L1312 519" fill="none" stroke="#f87171" stroke-width="2" marker-end="url(#ar)"/>
+<text x="1275" y="378" text-anchor="middle" font-size="10" fill="#f87171">DataR = dmem_rdata</text>
+
+<!-- rdata_shifted box: below DMEM, x=1020..1280 y=490..550 -->
+<rect x="1020" y="490" width="290" height="58" rx="6" fill="#082f49" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="1165" y="514" text-anchor="middle" font-size="11" font-weight="bold" fill="#a5f3fc">rdata_shifted = dmem_rdata >> (byte_offset×8)</text>
+<text x="1165" y="534" text-anchor="middle" font-size="10" fill="#67e8f9">byte_offset = alu_result[1:0]  ·  dual-testbench compatible</text>
+
+<!-- byte_offset from ALU result: goes DOWN at x=890, y=352→490, right to rdata_shifted -->
+<path d="M870 352 L960 352 L960 519 L1018 519" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#at)"/>
+<text x="972" y="440" font-size="10" fill="#22d3ee" transform="rotate(90,972,440)">byte_offset[1:0]</text>
+
+<!-- DataR routed via right side - see DataR path above -->
+
+<!-- rdata_shifted → WB MUX port 1: right then up with arrow at destination -->
+<path d="M1310 519 L1440 519 L1440 370" fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#at)"/>
+<circle cx="1440" cy="519" r="3.5" fill="#22d3ee"/>
+
+<!-- ════════════════════════════════════════
+     9.  WB MUX   x=1440..1490  y=300..440
+     ════════════════════════════════════════ -->
+<polygon points="1440,300 1440,440 1490,424 1490,316" fill="#2d1b4e" stroke="#c084fc" stroke-width="2"/>
+<text x="1445" y="374" font-size="10" font-weight="bold" fill="#e9d5ff" transform="rotate(90,1445,374)">WBSel</text>
+<!-- port labels, left side of WB mux -->
+<text x="1392" y="310" font-size="10" fill="#c084fc">2  pc+4</text>
+<text x="1392" y="368" font-size="10" fill="#22d3ee">1  mem</text>
+<text x="1392" y="432" font-size="10" fill="#fb923c">0  alu</text>
+
+<!-- WBSel ctrl -->
+<line x1="1560" y1="800" x2="1560" y2="720" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M1560 720 L1465 720 L1465 424" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#ag)"/>
+
+<!-- pc+4 rail y=100 drops into WB mux port 2 at x=1460 -->
+<line x1="1460" y1="100" x2="1460" y2="300" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#ap)"/>
+<circle cx="1460" cy="100" r="4" fill="#c084fc"/>
+
+<!-- alu_result → WB mux port 0: from alu output x=870 y=352, route right BELOW DMEM bottom at y=470, right to x=1438, up to port 0 y=432 -->
+<path d="M870 352 L910 352 L910 470 L1438 470 L1438 432 L1440 432" fill="none" stroke="#fb923c" stroke-width="1.5" marker-end="url(#ao)"/>
+<circle cx="870" cy="352" r="4" fill="#fb923c"/>
+
+<!-- WB output: exits right of WB mux at y=370 -->
+<line x1="1490" y1="370" x2="1556" y2="370" stroke="#c084fc" stroke-width="2.5" marker-end="url(#ap)"/>
+<text x="1525" y="360" text-anchor="middle" font-size="10" fill="#c084fc">wb</text>
+<circle cx="1560" cy="370" r="4" fill="#c084fc"/>
+
+<!-- wb → writeback rail y=160: goes up to y=160, left across to RegFile AddrD -->
+<path d="M1560 370 L1580 370 L1580 160 L575 160 L575 260" fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ap)"/>
+<text x="1070" y="150" text-anchor="middle" font-size="10" fill="#c084fc">wb → DataD → rd  (write-back)</text>
+
+<!-- ════════════════════════════════════════
+     10.  PC MUX   x=1640..1690  y=320..460
+     ════════════════════════════════════════ -->
+<polygon points="1640,320 1640,460 1690,444 1690,336" fill="#1e3a5f" stroke="#60a5fa" stroke-width="2"/>
+<text x="1645" y="394" font-size="10" font-weight="bold" fill="#bfdbfe" transform="rotate(90,1645,394)">PCSel</text>
+<text x="1592" y="332" font-size="10" fill="#fb923c">1  alu</text>
+<text x="1592" y="452" font-size="10" fill="#60a5fa">0  pc+4</text>
+
+<!-- pc+4 rail y=100 drops into PC mux port 0 at x=1665 -->
+<line x1="1665" y1="100" x2="1665" y2="320" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#ab)"/>
+<circle cx="1665" cy="100" r="4" fill="#60a5fa"/>
+
+<!-- alu target → PC mux port 1: 
+     From alu tap at (870,352), route down to y=730, right to x=1665, up to mux port 1 y=356 -->
+<path d="M870 352 L870 730 L1665 730 L1665 460" fill="none" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ab)"/>
+<text x="1260" y="720" text-anchor="middle" font-size="10" fill="#60a5fa">alu target  (branch / JAL / JALR)</text>
+
+<!-- branch_taken → PC mux: arrives at x=1490 y=560, route right to mux at y=420 -->
+<path d="M1490 560 L1635 560 L1635 430 L1640 430" fill="none" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#ab)"/>
+
+<!-- next_pc exits PC mux right side at y=390 -->
+<line x1="1690" y1="390" x2="1776" y2="390" stroke="#60a5fa" stroke-width="2.5" marker-end="url(#ab)"/>
+<text x="1735" y="380" text-anchor="middle" font-size="10" fill="#60a5fa">next_pc</text>
+
+<!-- ════════════════════════════════════════
+     FEEDBACK: next_pc → PC
+     route: right to x=1820, down to y=760, left all the way to x=100, up to PC centre y=360
+     ════════════════════════════════════════ -->
+<path d="M1780 390 L1820 390 L1820 760 L80 760 L80 360 L98 360"
+      fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-dasharray="8 4" marker-end="url(#ab)"/>
+<text x="950" y="750" text-anchor="middle" font-size="12" font-weight="bold" fill="#60a5fa">next_pc  →  PC  (posedge clk)</text>
+
+<!-- ════════════════════════════════════════
+     JALR annotation box
+     ════════════════════════════════════════ -->
+<rect x="870" y="590" width="270" height="44" rx="6" fill="#0c2a4a" stroke="#60a5fa" stroke-width="1.5"/>
+<text x="1005" y="609" text-anchor="middle" font-size="11" fill="#bfdbfe" font-weight="bold">JALR:  (rs1_data + imm) &amp; ~1  →  alu_result</text>
+<text x="1005" y="627" text-anchor="middle" font-size="10" fill="#64748b">LSB always cleared per RV32I spec</text>
+
+<!-- ════════════════════════════════════════
+     LEGEND
+     ════════════════════════════════════════ -->
+<rect x="60" y="766" width="1300" height="28" rx="5" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+<line x1="78"   y1="780" x2="110"  y2="780" stroke="#60a5fa" stroke-width="2"/>
+<text x="116"  y="784" font-size="10" fill="#94a3b8">data / PC bus</text>
+<line x1="240"  y1="780" x2="272"  y2="780" stroke="#c084fc" stroke-width="2"/>
+<text x="278"  y="784" font-size="10" fill="#94a3b8">write-back</text>
+<line x1="380"  y1="780" x2="412"  y2="780" stroke="#4ade80" stroke-width="1.5" stroke-dasharray="3 2"/>
+<text x="418"  y="784" font-size="10" fill="#94a3b8">control signal</text>
+<line x1="540"  y1="780" x2="572"  y2="780" stroke="#f87171" stroke-width="2"/>
+<text x="578"  y="784" font-size="10" fill="#94a3b8">memory bus</text>
+<line x1="680"  y1="780" x2="712"  y2="780" stroke="#fb923c" stroke-width="2"/>
+<text x="718"  y="784" font-size="10" fill="#94a3b8">ALU data</text>
+<line x1="800"  y1="780" x2="832"  y2="780" stroke="#22d3ee" stroke-width="1.5"/>
+<text x="838"  y="784" font-size="10" fill="#94a3b8">rdata_shifted</text>
+<line x1="960"  y1="780" x2="992"  y2="780" stroke="#60a5fa" stroke-width="2.5" stroke-dasharray="7 4"/>
+<text x="998"  y="784" font-size="10" fill="#94a3b8">next_pc feedback</text>
+<line x1="1140" y1="780" x2="1172" y2="780" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="1178" y="784" font-size="10" fill="#94a3b8">pc+4 / wb long rail</text>
+
+</svg>
